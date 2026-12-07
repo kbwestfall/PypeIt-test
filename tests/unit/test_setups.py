@@ -19,6 +19,7 @@ from pypeit.scripts.chk_for_calibs import ChkForCalibs
 from pypeit.spectrographs.util import load_spectrograph
 from pypeit import pypeitsetup
 from pypeit import inputfiles
+from pypeit_test import paths
 
 
 def expected_file_extensions():
@@ -39,7 +40,7 @@ def generic_setup_test(spec, setup, cfg=None, prefix=None, extension=None):
         spec_dir = 'vlt_xshooter'
     else:
         spec_dir = spec
-    data_root = Path(os.environ['PYPEIT_DEV']).absolute() / 'RAW_DATA' / spec_dir / setup
+    data_root = paths.root_dir().absolute() / 'RAW_DATA' / spec_dir / setup
     assert data_root.exists(), 'TEST ERROR: Raw data path does not exist'
     if prefix is not None:
         data_root /= prefix
@@ -79,7 +80,7 @@ def test_setup_keck_lris_red_mark4():
 
 def test_setup_keck_lris_red_mark4_multiconfig():
     # Dev suite directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
     # Raw data directory
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_red_mark4'
@@ -124,7 +125,7 @@ def test_setup_keck_lris_red():
 
 def test_setup_keck_lris_red_multiconfig():
     # Dev suite directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
     # Raw data directory
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_red'
@@ -170,7 +171,7 @@ def test_setup_keck_lris_red_orig():
 
 def test_setup_keck_lris_red_orig_multiconfig():
     # Dev suite directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
     # Raw data directory
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_red_orig'
@@ -217,7 +218,7 @@ def test_setup_keck_lris_blue():
 
 def test_setup_keck_lris_blue_multiconfig():
     # Dev suite directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
     # Raw data directory
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_blue'
@@ -264,7 +265,7 @@ def test_setup_keck_lris_blue_orig():
 
 def test_setup_keck_lris_blue_orig_multiconfig():
     # Dev suite directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
     # Raw data directory
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_blue_orig'
@@ -324,7 +325,7 @@ def test_setup_keck_deimos():
 
 def test_setup_keck_deimos_multiconfig():
 
-    root = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_deimos')
+    root = os.path.join(paths.raw_data_dir(), 'keck_deimos')
     files = glob.glob(os.path.join(root, '830G_L_8100', '*fits*'))
     files += glob.glob(os.path.join(root, '830G_L_8400', '*fits*'))
 
@@ -379,7 +380,7 @@ def test_setup_keck_deimos_multiconfig():
 
 def test_setup_keck_deimos_multiconfig_clean():
 
-    root = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_deimos')
+    root = os.path.join(paths.raw_data_dir(), 'keck_deimos')
     files = glob.glob(os.path.join(root, '830G_L_8100', '*fits*'))
     files += glob.glob(os.path.join(root, '830G_L_8400', '*fits*'))
 
@@ -421,7 +422,7 @@ def test_setup_keck_mosfire():
 
 def test_setup_keck_mosfire_multiconfig():
 
-    root = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_mosfire')
+    root = os.path.join(paths.raw_data_dir(), 'keck_mosfire')
     files = glob.glob(os.path.join(root, 'K_long', '*fits*'))
     files += glob.glob(os.path.join(root, 'long2pos1_H', '*fits*'))
     files += glob.glob(os.path.join(root, 'mask1_K_with_continuum', '*fits*'))
@@ -493,7 +494,7 @@ def test_setup_keck_mosfire_multiconfig():
 
 def test_setup_keck_hires_multiconfig():
 
-    root = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_hires')
+    root = os.path.join(paths.raw_data_dir(), 'keck_hires')
     files = glob.glob(os.path.join(root, 'J0306+1853_U074_RED_C2_ECH_0.72_XD_1.42_1x3', '*fits*'))
     files += glob.glob(os.path.join(root, 'J1218+2951_U116Hr_RED_C5_ECH_-0.22_XD_0.21_1x2', '*fits*'))
 
@@ -554,7 +555,7 @@ def test_setup_keck_nires():
 
 def test_setup_keck_nires_comb():
 
-    dev_root = Path(os.environ['PYPEIT_DEV']).absolute()
+    dev_root = paths.root_dir().absolute()
     data_root = dev_root / 'RAW_DATA' / 'keck_nires'
 
     output_path = Path().absolute() / 'output'
@@ -565,7 +566,7 @@ def test_setup_keck_nires_comb():
     datasets = ['ABpat_wstandard', 'ABC_nostandard', 'ABBA_nostandard']
     for dset in datasets:
         files = sorted(list((data_root / dset).glob('*fits*')))
-        correct_pypeit_file = dev_root / 'pypeit_files' / f'keck_nires_{dset.lower()}.pypeit'
+        correct_pypeit_file = paths.input_file_dir('pypeit') / f'keck_nires_{dset.lower()}.pypeit'
 
         # run setup on raw files
         ps = pypeitsetup.PypeItSetup(files, spectrograph_name='keck_nires')
@@ -670,7 +671,7 @@ def test_setup_vlt_fors2():
     generic_setup_test(spec, setup, prefix=prefix)
 
     # Now chk calib
-    data_root = Path(os.environ['PYPEIT_DEV']).absolute() / 'RAW_DATA' / spec / setup / prefix
+    data_root = paths.root_dir().absolute() / 'RAW_DATA' / spec / setup / prefix
     pargs = ChkForCalibs.parse_args([str(data_root), '-s', 'vlt_fors2'])
     answers, ps = ChkForCalibs.main(pargs)
     assert answers['pass'][0], 'A must pass!'
@@ -700,7 +701,7 @@ def test_setup_param_block():
         shutil.rmtree(setup_path)
 
     # Test this with LDT/DeVeny::DV8
-    data_root = Path(os.environ['PYPEIT_DEV']).absolute() / 'RAW_DATA' / 'ldt_deveny' / 'DV8'
+    data_root = paths.root_dir().absolute() / 'RAW_DATA' / 'ldt_deveny' / 'DV8'
     assert data_root.exists(), 'TEST ERROR: Raw data path does not exist'
 
     # Create a temp file containing the extra parameters to be read in

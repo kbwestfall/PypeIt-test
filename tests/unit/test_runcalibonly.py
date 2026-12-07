@@ -7,11 +7,12 @@ from IPython import embed
 
 from pypeit.scripts.setup import Setup
 from pypeit.scripts.run_pypeit import RunPypeIt
+from pypeit_test import paths
 
 
 def test_run_pypeit_calib_only():
     # Get the directories
-    rawdir = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'shane_kast_blue', '600_4310_d55')
+    rawdir = os.path.join(paths.raw_data_dir(), 'shane_kast_blue', '600_4310_d55')
     assert os.path.isdir(rawdir), 'Incorrect raw directory'
 
     calib_key = 'A_0_DET01'
@@ -43,14 +44,14 @@ def test_run_pypeit_calib_only():
         for sub_file in sub_files:
             files += all_files[sub_file]
         #
-        testrawdir = os.path.join(os.getenv('PYPEIT_DEV'), 'TEST')
+        testrawdir = os.path.join(paths.root_dir(), 'TEST')
         if os.path.isdir(testrawdir):
             shutil.rmtree(testrawdir)
         os.makedirs(testrawdir)
         for f in files:
             shutil.copy(os.path.join(rawdir, f), os.path.join(testrawdir, f))
 
-        outdir = os.path.join(os.getenv('PYPEIT_DEV'), 'REDUX_OUT_TEST')
+        outdir = os.path.join(paths.root_dir(), 'REDUX_OUT_TEST')
 
         # For previously failed tests
         if os.path.isdir(outdir):

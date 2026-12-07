@@ -14,11 +14,12 @@ from astropy.table import Table
 from pypeit import pypeitsetup
 from pypeit.par import pypeitpar
 from pypeit.metadata import PypeItMetaData
+from pypeit_test import paths
 
 
 def get_files():
     # Check for files
-    file_root = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA/shane_kast_blue/600_4310_d55/b')
+    file_root = os.path.join(paths.raw_data_dir(), 'shane_kast_blue/600_4310_d55/b')
     files = glob.glob(file_root+'*')
     assert len(files) > 0
     return files
@@ -26,8 +27,7 @@ def get_files():
 
 def get_lrisr_files():
     # Check for files
-    file_root = os.path.join(os.getenv('PYPEIT_DEV'), 
-                             'RAW_DATA/keck_lris_red/long_600_7500_d560/LR')
+    file_root = os.path.join(paths.raw_data_dir(), 'keck_lris_red/long_600_7500_d560/LR')
     files = glob.glob(file_root+'*')
     files.sort()
     assert len(files) > 0
@@ -43,7 +43,7 @@ def test_init():
 
 def test_build_fitstbl():
     # Check for files
-    file_root = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA/shane_kast_blue/600_4310_d55/b')
+    file_root = os.path.join(paths.raw_data_dir(), 'shane_kast_blue/600_4310_d55/b')
     files = glob.glob(file_root+'*')
     assert len(files) > 0
     # Init

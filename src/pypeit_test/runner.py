@@ -16,6 +16,7 @@ from queue import PriorityQueue, Empty
 from threading import Thread, Lock
 import traceback
 import datetime
+import shutil
 from pathlib import Path
 import textwrap
 
@@ -25,8 +26,9 @@ from pypeit import log
 log.init(level=log.convert_verbosity_to_logging_level(0))
 
 
-from .test_setups import TestPhase, all_tests, all_setups, _raw_data_dirs
+from .registry import TestPhase, all_tests, all_setups, _raw_data_dirs
 from .pypeit_tests import get_unique_file, _COVERAGE_ARGS
+from . import paths
 
 test_run_queue = PriorityQueue()
 """:obj:`queue.Queue`: FIFO queue for test setups to be run."""
@@ -593,7 +595,7 @@ def run_pytest(pargs, test_descr : str, test_dir : Path, test_report : TestRepor
 
         redux_out (str):
             The location of the output of this dev-suite run. Optional, only required
-            if the pytest suite requires the output from the dev-suite (i.e vet_tests).
+            if the pytest suite requires the output from the dev-suite (i.e., the vet tests).
     """
     abs_test_dir = test_dir.absolute()
 
@@ -651,7 +653,7 @@ def generate_coverage_report(pargs):
         process = subprocess.run(["coverage", "report", "-m"], stdout=f, stderr=subprocess.STDOUT, cwd=pargs.outputdir)
 
 def raw_data_dir():
-    return Path(os.environ['PYPEIT_DEV'], 'RAW_DATA')
+    return paths.raw_data_dir()
 
 
 def available_data():
@@ -761,6 +763,14 @@ def thread_target(test_report):
 
 
 def main():
+
+    # Check for the pypeit executable
+    if shutil.which("run_pypeit") is None:
+        raise RuntimeError("You need to install run_pypeit in your PATH")
+
+    # Check for the environment variable that locates the test suite (raises an error if it is
+    # not set)
+    paths.root_dir()
 
     # ---------------------------------------------------------------------------
     # Parse command line arguments
@@ -905,9 +915,8 @@ def main():
         pypeit_tests_dir = resources.files('pypeit') / 'tests' 
         run_pytest(pargs, "PypeIt Unit Tests", pypeit_tests_dir, test_report)
 
-    dev_path = Path(os.getenv('PYPEIT_DEV'))
     if flg_unit is True and not pargs.prep_only:
-        run_pytest(pargs, "Unit Tests", dev_path / "unit_tests", test_report)
+        run_pytest(pargs, "Unit Tests", paths.tests_dir() / "unit", test_report)
 
 
     if flg_reduce or flg_after or flg_ql:
@@ -915,7 +924,7 @@ def main():
         # Build the TestSetup and PypeItTest objects for testing
 
         # Load test setup priority from file
-        priority_list = TestPriorityList(dev_path / 'test_priority_list')
+        priority_list = TestPriorityList(paths.priority_list_file())
         if not pargs.quiet and pargs.verbose:
             print(f'Loaded {len(priority_list)} setup priorities')
 
@@ -1004,7 +1013,7 @@ def main():
 
     # Run the vet tests
     if flg_vet is True:
-        run_pytest(pargs, "Vet Tests", dev_path / "vet_tests", test_report, redux_out=pargs.outputdir)
+        run_pytest(pargs, "Vet Tests", paths.tests_dir() / "vet", test_report, redux_out=pargs.outputdir)
 
 
     # ---------------------------------------------------------------------------
@@ -1064,7 +1073,7 @@ def build_test_setup(pargs, instr, setup_name, flg_reduce, flg_after, flg_ql):
             A TestSetup object representing the test setup.
     """
 
-    dev_path = Path(os.getenv('PYPEIT_DEV'))
+    dev_path = paths.root_dir()
     raw_data = raw_data_dir()
 
     # Directory with raw data

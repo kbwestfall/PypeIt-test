@@ -11,6 +11,7 @@ import pytest
 
 from pypeit.spectrographs.util import load_spectrograph
 from pypeit import outputfiles
+from pypeit_test import paths
 
 
 def grab_basename(specstr, rawfile):
@@ -24,7 +25,7 @@ def grab_basename(specstr, rawfile):
 
 def test_construct_basename_aat_uhrf():
     # Raw file extension: '.FTS'
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'aat_uhrf', '3875',
+    ifile = os.path.join(paths.raw_data_dir(), 'aat_uhrf', '3875',
                          'RUN0034.FTS')
     try:
         basename = grab_basename('aat_uhrf', ifile)
@@ -36,7 +37,7 @@ def test_construct_basename_aat_uhrf():
 
 def test_construct_basename_wht_isis_blue():
     # Raw file extension: '.fit.gz'
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'wht_isis_blue',
+    ifile = os.path.join(paths.raw_data_dir(), 'wht_isis_blue',
                          'long_R300B_d5300', 'r2324653.fit.gz')
     try:
         basename = grab_basename('wht_isis_blue', ifile)
@@ -48,7 +49,7 @@ def test_construct_basename_wht_isis_blue():
 
 def test_construct_basename_gemini_gnirs():
     # Raw file extension: '.fits'
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'gemini_gnirs_echelle',
+    ifile = os.path.join(paths.raw_data_dir(), 'gemini_gnirs_echelle',
                          '10_LB_SXD', 'N20160717S0114.fits')
     try:
         basename = grab_basename('gemini_gnirs_echelle', ifile)
@@ -59,7 +60,7 @@ def test_construct_basename_gemini_gnirs():
 
 def test_construct_basename_gemini_gmos_fitsgz():
     # Raw file extension: '.fits.gz'
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'gemini_gmos',
+    ifile = os.path.join(paths.raw_data_dir(), 'gemini_gmos',
                          'GS_HAM_R400_700', 'S20181005S0079.fits.gz')
     try:
         basename = grab_basename('gemini_gmos_south_ham', ifile)
@@ -70,7 +71,7 @@ def test_construct_basename_gemini_gmos_fitsgz():
 
 def test_construct_basename_gemini_gmos_fitsbz2():
     # Raw file extension: '.fits.bz2'
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'gemini_gmos',
+    ifile = os.path.join(paths.raw_data_dir(), 'gemini_gmos',
                          'GS_HAM_R400_795_SENS', 'S20221207S0183.fits.bz2')
     try:
         basename = grab_basename('gemini_gmos_south_ham', ifile)
@@ -81,7 +82,7 @@ def test_construct_basename_gemini_gmos_fitsbz2():
 
 def test_construct_basename_soar_goodman():
     # Raw file extension: '.fits.fz'
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'soar_goodman_red', 'M2',
+    ifile = os.path.join(paths.raw_data_dir(), 'soar_goodman_red', 'M2',
                          '0320_FRB210320_host_05-04-2021.fits.fz')
     try:
         basename = grab_basename('soar_goodman_red', ifile)
@@ -93,7 +94,7 @@ def test_construct_basename_soar_goodman():
 
 def test_construct_basename_mdm_modspec():
     # Raw file extension: '.fit'
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'mdm_modspec', 'Echelle',
+    ifile = os.path.join(paths.raw_data_dir(), 'mdm_modspec', 'Echelle',
                          'MDM_Science_Test.fit')
     try:
         basename = grab_basename('mdm_modspec', ifile)

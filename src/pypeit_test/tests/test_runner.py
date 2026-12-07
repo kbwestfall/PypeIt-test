@@ -14,12 +14,12 @@ with mock objects and functions to replace calling the actual dev suite tests.
 Although the tests attempt to verify the results of pypeit_test.main(), it is usually helpful to check the stdout
 from the tests. This can be done with:
 
-    python -m  pytest --capture=no -v test_scripts/test_pypeit_test.py
+    python -m pytest --capture=no -v --pyargs pypeit_test.tests.test_runner
 
 To get the coverage of the tests:
 
     pip install coverage
-    coverage run -m pytest test_scripts/test_pypeit_test.py
+    coverage run -m pytest --pyargs pypeit_test.tests.test_runner
     coverage report -m
 
 """
@@ -30,8 +30,8 @@ import sys
 import os
 from io import BytesIO
 import random
-from test_scripts import test_main
-from test_scripts.pypeit_tests import PypeItReduceTest
+from pypeit_test import runner as test_main
+from pypeit_test.pypeit_tests import PypeItReduceTest
 import time
 
 

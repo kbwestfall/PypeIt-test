@@ -8,6 +8,7 @@ from pathlib import Path
 from IPython import embed
 
 import matplotlib
+from pypeit_test import paths
 matplotlib.use('agg')  # For Travis
 
 from pypeit.scripts import obslog
@@ -29,7 +30,7 @@ def test_trace_add_rm():
     if calibdir.exists():
         shutil.rmtree(calibdir)
 
-    droot = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA/shane_kast_blue/600_4310_d55')
+    droot = os.path.join(paths.raw_data_dir(), 'shane_kast_blue/600_4310_d55')
 
     # Run the setup
     ps = PypeItSetup.from_file_root(droot, 'shane_kast_blue')
@@ -61,7 +62,7 @@ def test_trace_add_rm():
 def test_view_fits_proc():
     """ Test that it works on a raw image
     """
-    spec_file = Path(os.getenv('PYPEIT_DEV')).absolute() / 'RAW_DATA' / 'shane_kast_blue' \
+    spec_file = paths.root_dir().absolute() / 'RAW_DATA' / 'shane_kast_blue' \
                     / '830_3460_d46' / 'b100.fits.gz'
     pargs = view_fits.ViewFits.parse_args(['shane_kast_blue', str(spec_file), '--proc'])
     view_fits.ViewFits.main(pargs)
@@ -70,7 +71,7 @@ def test_view_fits_proc():
 def test_view_fits_mosaic():
     """ Test the list option
     """
-    file = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'gemini_gmos', 'GN_HAM_R400_885',
+    file = os.path.join(paths.raw_data_dir(), 'gemini_gmos', 'GN_HAM_R400_885',
                         'N20190205S0035.fits')
     pargs = view_fits.ViewFits.parse_args(['gemini_gmos_north_ham', file,
                                                    '--det', 'mosaic',
@@ -87,7 +88,7 @@ def test_obslog():
         shutil.rmtree(setupdir)
 
     # Perform the setup
-    droot = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA/shane_kast_blue/600_4310_d55')
+    droot = os.path.join(paths.raw_data_dir(), 'shane_kast_blue/600_4310_d55')
     obslog.ObsLog.main(obslog.ObsLog.parse_args([
         'shane_kast_blue', '-r', droot, '-f', obslogfile, '-d', setupdir
     ]))

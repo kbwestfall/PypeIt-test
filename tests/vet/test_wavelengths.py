@@ -11,10 +11,8 @@ from pypeit.scripts.run_pypeit import RunPypeIt
 import pytest
 from IPython import embed
 
-sys.path.append(os.path.join(
-    os.path.abspath(
-        os.environ["PYPEIT_DEV"]),"test_scripts"))
-import pypeit_tests
+from pypeit_test import pypeit_tests
+from pypeit_test import paths
 
 
 def test_shane_kast_red(redux_out):
@@ -113,11 +111,11 @@ def test_redoslits_kastr(redux_out):
 
     # Copy the pypeit file
     root_redoslit_file = 'shane_kast_red_redoslit_600_5000_d46.pypeit'
-    pyp_file = Path(os.environ["PYPEIT_DEV"], "vet_tests", "files", root_redoslit_file).absolute()
+    pyp_file = Path(paths.tests_dir(), 'vet', "files", root_redoslit_file).absolute()
 
     new_pyp_file = Path(redux_out, 'shane_kast_red', setup, root_redoslit_file)
                              
-    raw_data_path =   Path(os.environ["PYPEIT_DEV"],"RAW_DATA", 'shane_kast_red', setup).absolute()
+    raw_data_path =   Path(paths.raw_data_dir(), 'shane_kast_red', setup).absolute()
 
     pypeit_tests.fix_pypeit_file_directory(
         pyp_file, raw_data_path,

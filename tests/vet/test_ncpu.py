@@ -49,7 +49,7 @@ module checks that doing so does not change the reduction.
 
 The two reductions are produced by the dev suite's ``reduce`` phase: the
 ordinary reduce test writes the serial products into the setup's redux
-directory, and :class:`~test_scripts.pypeit_tests.PypeItReduceNcpuTest` writes
+directory, and :class:`~pypeit_test.pypeit_tests.PypeItReduceNcpuTest` writes
 the ``--ncpu 2`` products into the ``ncpu`` subdirectory beneath it.
 """
 from pathlib import Path
@@ -73,39 +73,18 @@ _FALLBACK_SETUPS = [('keck_deimos', '830G_M_8500'),
 
 def _load_ncpu_reduce():
     """
-    Load ``_ncpu_reduce`` from the dev suite's ``test_scripts/test_setups.py``.
-
-    ``test_scripts`` cannot simply be imported from here: it has no
-    ``__init__.py``, so it is a *namespace* package, and ``vet_tests`` contains
-    a regular module also called ``test_scripts`` -- which wins the import
-    regardless of ``sys.path`` order.  The file is therefore loaded directly,
-    under a private name, with a synthetic parent package so that its relative
-    imports still resolve.
+    Load ``_ncpu_reduce`` from the harness registry, ``pypeit_test.registry``.
 
     Returns
     -------
     :obj:`dict` or None
         The ``_ncpu_reduce`` mapping, or None if it could not be loaded.
     """
-    import importlib.util
-    import sys
-    import types
-
-    pkg_dir = Path(__file__).resolve().parent.parent / 'test_scripts'
-    name = '_devsuite_test_scripts'
     try:
-        if name not in sys.modules:
-            pkg = types.ModuleType(name)
-            pkg.__path__ = [str(pkg_dir)]
-            sys.modules[name] = pkg
-        spec = importlib.util.spec_from_file_location(f'{name}.test_setups',
-                                                      pkg_dir / 'test_setups.py')
-        mod = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = mod
-        spec.loader.exec_module(mod)
-        return mod._ncpu_reduce
-    except Exception:
+        from pypeit_test import registry
+    except ImportError:
         return None
+    return registry._ncpu_reduce
 
 
 def _registered_setups():
@@ -131,7 +110,7 @@ def _registered_setups():
 NCPU_SETUPS = _registered_setups()
 
 #: Subdirectory holding the parallel reduction; see
-#: ``test_scripts.pypeit_tests.NCPU_SUBDIR``.
+#: ``pypeit_test.pypeit_tests.NCPU_SUBDIR``.
 NCPU_SUBDIR = 'ncpu'
 
 #: spec1d columns that are robust against Issue 2208 (see the module note).
@@ -457,5 +436,5 @@ def test_ncpu_registration_matches_dev_suite():
         pytest.skip('dev-suite registration could not be loaded')
     registered = sorted((instr, setup) for instr, setups in reg.items() for setup in setups)
     assert registered == sorted(_FALLBACK_SETUPS), \
-            f'vet_tests/test_ncpu.py fallback list is stale: dev suite registers ' \
+            f'tests/vet/test_ncpu.py fallback list is stale: dev suite registers ' \
             f'{registered}, fallback has {sorted(_FALLBACK_SETUPS)}'

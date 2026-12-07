@@ -173,7 +173,7 @@ _ncpu_reduce = {
     }
 """
 Setups that are reduced a second time with ``run_pypeit --ncpu 2``, so that the
-serial and parallel products can be compared.  See vet_tests/test_ncpu.py.
+serial and parallel products can be compared.  See tests/vet/test_ncpu.py.
 
 Every setup here must produce **more than one** detector/mosaic, or the
 reduction has nothing to distribute and the test is vacuous.  That rules out

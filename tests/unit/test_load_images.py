@@ -11,6 +11,7 @@ import pytest
 from pypeit.images.rawimage import RawImage
 from pypeit.par import pypeitpar
 from pypeit.spectrographs.util import load_spectrograph
+from pypeit_test import paths
 
 par = pypeitpar.ProcessImagesPar()
 
@@ -22,7 +23,7 @@ def grab_img(specstr, rawfile, det=1):
 
 
 def test_load_deimos():
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'keck_deimos', '830G_L_8400',
+    ifile = os.path.join(paths.raw_data_dir(), 'keck_deimos', '830G_L_8400',
                          'd0914_0014.fits.gz')
     try:
         # First amplifier
@@ -31,7 +32,7 @@ def test_load_deimos():
         pytest.fail('DEIMOS test data section failed.')
 
 def test_load_lris():
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'keck_lris_blue',
+    ifile = os.path.join(paths.raw_data_dir(), 'keck_lris_blue',
                          'long_400_3400_d560', 'LB.20160109.14149.fits.gz')
     try:
         # First amplifier
@@ -40,7 +41,7 @@ def test_load_lris():
         pytest.fail('LRIS test data section failed.')
 
 def test_load_nires():
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'keck_nires', 'ABBA_wstandard',
+    ifile = os.path.join(paths.raw_data_dir(), 'keck_nires', 'ABBA_wstandard',
                          's190519_0059.fits')
     try:
         # First amplifier
@@ -49,7 +50,7 @@ def test_load_nires():
         pytest.fail('NIRES test data section failed.')
 
 def test_load_nirspec():
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'keck_nirspec_low', 'LOW_NIRSPEC-1',
+    ifile = os.path.join(paths.raw_data_dir(), 'keck_nirspec_low', 'LOW_NIRSPEC-1',
                          'NS.20160414.02604.fits.gz')
     try:
         # First amplifier
@@ -58,7 +59,7 @@ def test_load_nirspec():
         pytest.fail('NIRSPEC test data section failed.')
 
 def test_load_kast():
-    ifile = os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'shane_kast_blue', '600_4310_d55',
+    ifile = os.path.join(paths.raw_data_dir(), 'shane_kast_blue', '600_4310_d55',
                          'b1.fits.gz')
     try:
         # First amplifier
@@ -68,7 +69,7 @@ def test_load_kast():
 
 
 def test_load_vlt_xshooter_uvb():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','vlt_xshooter',
+    ifile = os.path.join(paths.raw_data_dir(), 'vlt_xshooter',
                          'UVB_1x1','XSHOO.2010-04-28T05:34:32.723.fits.gz')
     try:
         data_img = grab_img('vlt_xshooter_uvb', ifile)
@@ -78,7 +79,7 @@ def test_load_vlt_xshooter_uvb():
 
 def test_load_vlt_xshooter_vis():
 
-    root = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','vlt_xshooter')
+    root = os.path.join(paths.raw_data_dir(), 'vlt_xshooter')
     files = [ os.path.join(root, 'VIS_1x1','XSHOO.2010-04-28T05:34:37.853.fits.gz'),
               os.path.join(root, 'VIS_2x1','XSHOO.2016-08-02T08:45:46.510.fits.gz'),
               os.path.join(root, 'VIS_2x2','XSHOO.2016-10-08T00:51:04.703.fits.gz') ]
@@ -90,7 +91,7 @@ def test_load_vlt_xshooter_vis():
             pytest.fail('VLT XSHOOTER VIS test data section failed: {0}'.format(f))
 
 def test_load_vlt_xshooter_nir():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','vlt_xshooter',
+    ifile = os.path.join(paths.raw_data_dir(), 'vlt_xshooter',
                          'NIR','XSHOO.2016-08-02T08:45:49.494.fits.gz')
     try:
         data_img = grab_img('vlt_xshooter_nir', ifile)
@@ -98,7 +99,7 @@ def test_load_vlt_xshooter_nir():
         pytest.fail('VLT XSHOOTER NIR test data section failed: {0}'.format(ifile))
 
 def test_load_gnirs():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'gemini_gnirs_echelle',
+    ifile = os.path.join(paths.raw_data_dir(), 'gemini_gnirs_echelle',
                          '32_SB_SXD', 'cN20170331S0206.fits')
     try:
         data_img = grab_img('gemini_gnirs_echelle', ifile)
@@ -106,7 +107,7 @@ def test_load_gnirs():
         pytest.fail('Gemini GNIRS test data section failed: {0}'.format(ifile))
 
 def test_load_mage():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','magellan_mage','1x1',
+    ifile = os.path.join(paths.raw_data_dir(), 'magellan_mage','1x1',
                          'mage0050.fits')
     try:
         data_img = grab_img('magellan_mage', ifile)
@@ -114,7 +115,7 @@ def test_load_mage():
         pytest.fail('Magellan MAGE test data section failed: {0}'.format(ifile))
 
 def test_load_gmos():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','gemini_gmos','GS_HAM_R400_700',
+    ifile = os.path.join(paths.raw_data_dir(), 'gemini_gmos','GS_HAM_R400_700',
                          'S20181005S0086.fits.gz')
     try:
         data_img = grab_img('gemini_gmos_south_ham', ifile)
@@ -122,7 +123,7 @@ def test_load_gmos():
         pytest.fail('Gemini GMOS test data section failed: {0}'.format(ifile))
 
 def test_load_osiris():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','gtc_osiris','R2500R',
+    ifile = os.path.join(paths.raw_data_dir(), 'gtc_osiris','R2500R',
                          '0002851159-20210217-OSIRIS-OsirisBias.fits')
     try:
         data_img = grab_img('gtc_osiris', ifile)
@@ -130,7 +131,7 @@ def test_load_osiris():
         pytest.fail('GTC OSIRIS test data section failed: {0}'.format(ifile))
 
 def test_load_int_ids():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'int_ids_eev10',
+    ifile = os.path.join(paths.raw_data_dir(), 'int_ids_eev10',
                          'INT_20201218', 'science.fits')
     try:
         data_img = grab_img('int_ids_eev10', ifile)
@@ -138,7 +139,7 @@ def test_load_int_ids():
         pytest.fail('INT IDS test data section failed: {0}'.format(ifile))
 
 def test_load_bok():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','bok_bc','600',
+    ifile = os.path.join(paths.raw_data_dir(), 'bok_bc','600',
                          'g0005.fits')
     try:
         data_img = grab_img('bok_bc', ifile)
@@ -146,7 +147,7 @@ def test_load_bok():
         pytest.fail('Bok BC test data section failed: {0}'.format(ifile))
 
 def test_load_efosc2():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','ntt_efosc2','gr6',
+    ifile = os.path.join(paths.raw_data_dir(), 'ntt_efosc2','gr6',
                          'EFOSC.2020-02-12T02:03:38.359.fits')
     try:
         data_img = grab_img('ntt_efosc2', ifile)
@@ -154,7 +155,7 @@ def test_load_efosc2():
         pytest.fail('NTT/EFOSC2 test data section failed: {0}'.format(ifile))
 
 def test_load_goodman():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','soar_goodman_red','M2',
+    ifile = os.path.join(paths.raw_data_dir(), 'soar_goodman_red','M2',
                          '0320_FRB210320_host_05-04-2021.fits.fz')
     try:
         data_img = grab_img('soar_goodman_red', ifile)
@@ -162,7 +163,7 @@ def test_load_goodman():
         pytest.fail('Soar Goodman Red test data section failed: {0}'.format(ifile))
 
 def test_load_deveny():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','ldt_deveny','DV2',
+    ifile = os.path.join(paths.raw_data_dir(), 'ldt_deveny','DV2',
                          '20230423.0004.fits')
     try:
         data_img = grab_img('ldt_deveny', ifile)
@@ -170,8 +171,7 @@ def test_load_deveny():
         pytest.fail('LDT DeVeny test data section failed: {0}'.format(ifile))
 
 def test_load_fire():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 
-                         'RAW_DATA', 'magellan_fire', 'FIRE',
+    ifile = os.path.join(paths.raw_data_dir(), 'magellan_fire', 'FIRE',
                          'fire_0029.fits.gz')
     try:
         data_img = grab_img('magellan_fire', ifile)
@@ -179,7 +179,7 @@ def test_load_fire():
         pytest.fail('Magellan/FIRE test data section failed: {0}'.format(ifile))
 
 def test_load_modspec():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','mdm_modspec',
+    ifile = os.path.join(paths.raw_data_dir(), 'mdm_modspec',
                          'Echelle', 'MDM_Dome_Flat_1.fit')
     try:
         data_img = grab_img('mdm_modspec', ifile)
@@ -187,7 +187,7 @@ def test_load_modspec():
         pytest.fail('MDM Modspec test data section failed: {0}'.format(ifile))
 
 def test_load_apf_levy():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','apf_levy',
+    ifile = os.path.join(paths.raw_data_dir(), 'apf_levy',
                          'W_decker', '20250128_16421.fits.gz')
     try:
         data_img = grab_img('apf_levy', ifile)
@@ -196,7 +196,7 @@ def test_load_apf_levy():
 
 
 def test_load_mmt_binospec():
-    ifile = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA','mmt_binospec',
+    ifile = os.path.join(paths.raw_data_dir(), 'mmt_binospec',
                          'Multislit_G270', 'BOSS1441_350.Science.6785.fits')
     try:
         data_img = grab_img('mmt_binospec', ifile)

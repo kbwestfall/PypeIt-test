@@ -14,6 +14,7 @@ from pypeit.spectrographs import util
 
 from pypeit import edgetrace
 from pypeit.core import trace
+from pypeit_test import paths
 
 def test_addrm_slit(redux_out):
     """ This tests the add and remove methods for user-supplied slit fussing. """
@@ -94,7 +95,7 @@ def test_chk_kast_slits():
     for root in ['MasterEdges_ShaneKastred_600_7500_d55_ret.fits.gz',
                  'MasterEdges_ShaneKastblue_600_4310_d55.fits.gz']:
         # Load
-        trace_file = os.path.join(os.getenv('PYPEIT_DEV'), 'Cooked', 'Trace', root)
+        trace_file = os.path.join(paths.root_dir(), 'Cooked', 'Trace', root)
         assert os.path.isfile(trace_file), 'Trace file does not exist!'
         edges = edgetrace.EdgeTraceSet.from_file(trace_file)
         assert edges.is_synced, 'Error in constructed Cooked trace file: not synced.'
@@ -109,7 +110,7 @@ def test_chk_lris_blue_slits():
     """ This tests slit finding for LRISb """
     for root in ['MasterEdges_KeckLRISb_long_600_4000_det2.fits.gz',
                  'MasterEdges_KeckLRISb_multi_600_4000_det2.fits.gz']:
-        trace_file = os.path.join(os.getenv('PYPEIT_DEV'), 'Cooked', 'Trace', root)
+        trace_file = os.path.join(paths.root_dir(), 'Cooked', 'Trace', root)
         assert os.path.isfile(trace_file), 'Trace file does not exist!'
         edges = edgetrace.EdgeTraceSet.from_file(trace_file)
         assert edges.is_synced, 'Error in constructed Cooked trace file: not synced.'
@@ -125,7 +126,7 @@ def test_chk_lris_red_slits():
     for root in ['MasterEdges_KeckLRISr_long_600_7500_d560.fits.gz',
                  'MasterEdges_KeckLRISr_400_8500_det1.fits.gz',
                  'MasterEdges_KeckLRISr_400_8500_det2.fits.gz']:
-        trace_file = os.path.join(os.getenv('PYPEIT_DEV'), 'Cooked', 'Trace', root)
+        trace_file = os.path.join(paths.root_dir(), 'Cooked', 'Trace', root)
         assert os.path.isfile(trace_file), 'Trace file does not exist!'
         edges = edgetrace.EdgeTraceSet.from_file(trace_file)
         assert edges.is_synced, 'Error in constructed Cooked trace file: not synced.'
@@ -139,7 +140,7 @@ def test_chk_lris_red_slits():
 def test_chk_deimos_slits():
     """ This tests slit finding for DEIMOS """
     root = 'MasterEdges_KeckDEIMOS_830G_8500_det3.fits.gz'
-    trace_file = os.path.join(os.getenv('PYPEIT_DEV'), 'Cooked', 'Trace', root)
+    trace_file = os.path.join(paths.root_dir(), 'Cooked', 'Trace', root)
     assert os.path.isfile(trace_file), 'Trace file does not exist!'
     edges = edgetrace.EdgeTraceSet.from_file(trace_file)
     assert edges.is_synced, 'Error in constructed Cooked trace file: not synced.'

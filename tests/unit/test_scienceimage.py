@@ -11,6 +11,7 @@ from pypeit.spectrographs.util import load_spectrograph
 from pypeit.images import buildimage
 from pypeit.images import pypeitimage
 from pypeit import flatfield
+from pypeit_test import paths
 
 
 kast_blue = load_spectrograph('shane_kast_blue')
@@ -20,23 +21,20 @@ keck_nires = load_spectrograph('keck_nires')
 
 @pytest.fixture
 def shane_kast_blue_sci_files():
-    return [os.path.join(os.getenv('PYPEIT_DEV'), 
-                         'RAW_DATA', 'shane_kast_blue', 
+    return [os.path.join(paths.raw_data_dir(), 'shane_kast_blue', 
                          '600_4310_d55',
                          ifile) for ifile in ['b27.fits.gz', 
                                               'b28.fits.gz']]
 
 @pytest.fixture
 def nires_sci_files():
-    return [os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 
-                         'keck_nires', 'ABBA_wstandard', ifile)
+    return [os.path.join(paths.raw_data_dir(), 'keck_nires', 'ABBA_wstandard', ifile)
             for ifile in ['s190519_0060.fits']]
 
 
 @pytest.fixture
 def nires_bg_files():
-    return [os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 
-                         'keck_nires', 'ABBA_wstandard', ifile)
+    return [os.path.join(paths.raw_data_dir(), 'keck_nires', 'ABBA_wstandard', ifile)
             for ifile in ['s190519_0059.fits']]
 
 

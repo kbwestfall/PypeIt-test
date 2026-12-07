@@ -8,13 +8,14 @@ from IPython import embed
 
 from pypeit import inputfiles
 from pypeit.scripts.setup import Setup
+from pypeit_test import paths
 
 
 def test_read_fluxing_files():
     """ Test reading fluxing files """
     # Grab em
     fluxing_files = glob.glob(os.path.join(
-        os.getenv('PYPEIT_DEV'), 'fluxing_files', '*.flux'))
+        paths.input_file_dir('flux'), '*.flux'))
     # Loop
     for ifile in fluxing_files:
         fluxFile = inputfiles.FluxFile.from_file(ifile)
@@ -24,7 +25,7 @@ def test_read_coadd1d_files():
     """ Test reading coadd1d files """
     # Grab em
     coadd1d_files = glob.glob(os.path.join(
-        os.getenv('PYPEIT_DEV'), 'coadd1d_files', '*.coadd1d'))
+        paths.input_file_dir('coadd1d'), '*.coadd1d'))
     # Loop
     for ifile in coadd1d_files:
         coadd1dFile = inputfiles.Coadd1DFile.from_file(ifile)
@@ -34,7 +35,7 @@ def test_read_coadd2d_files():
     """ Test reading coadd2d files """
     # Grab em
     coadd2d_files = glob.glob(os.path.join(
-        os.getenv('PYPEIT_DEV'), 'coadd2d_files', '*.coadd2d'))
+        paths.input_file_dir('coadd2d'), '*.coadd2d'))
     # Loop
     for ifile in coadd2d_files:
         coadd2dFile = inputfiles.Coadd2DFile.from_file(ifile)
@@ -44,7 +45,7 @@ def test_read_flexure_files():
     """ Test reading flexure files """
     # Grab em
     flexure_files = glob.glob(os.path.join(
-        os.getenv('PYPEIT_DEV'), 'flexure_files', '*.flex'))
+        paths.input_file_dir('flexure'), '*.flex'))
     # Loop
     for ifile in flexure_files:
         flexureFile = inputfiles.FlexureFile.from_file(ifile)
@@ -53,15 +54,14 @@ def test_read_flexure_files():
 def test_read_pypeit_files():
     """ Test reading PypeIt files """
     # Grab em
-    pypeit_files = glob.glob(os.path.join(
-        os.getenv('PYPEIT_DEV'), 'pypeit_files', '*.pypeit'))
+    pypeit_files = glob.glob(os.path.join(paths.input_file_dir('pypeit'), '*.pypeit'))
     # Loop
     for ifile in pypeit_files:
         pypeitFile = inputfiles.PypeItFile.from_file(ifile)
 
 
 def test_get_spectrograph():
-    pypeit_file = Path(os.getenv('PYPEIT_DEV')) / 'pypeit_files' \
+    pypeit_file = paths.input_file_dir('pypeit') \
                     / 'shane_kast_blue_452_3306_d57.pypeit'
     assert pypeit_file.exists(), 'Missing test pypeit file'
 
@@ -76,7 +76,7 @@ def test_get_pypeitpar():
     setup = '600_4310_d55'
 
     # Define the path with the raw data
-    data_root = Path(os.environ['PYPEIT_DEV']).absolute() / 'RAW_DATA' / spec / setup
+    data_root = paths.root_dir().absolute() / 'RAW_DATA' / spec / setup
     assert data_root.exists(), 'TEST ERROR: Raw data path does not exist'
 
     # Define the output directory and remove it if it already exist

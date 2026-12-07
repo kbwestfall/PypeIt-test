@@ -13,6 +13,7 @@ from pypeit.images.rawimage import RawImage
 from pypeit.tests.tstutils import data_output_path
 from pypeit.core import mosaic
 from pypeit.images.mosaic import Mosaic
+from pypeit_test import paths
 
 
 def test_transform():
@@ -35,7 +36,7 @@ def test_transform():
             'Bad scale transform'
 
 def test_io():
-    file = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'gemini_gmos', 'GN_HAM_R400_885',
+    file = os.path.join(paths.raw_data_dir(), 'gemini_gmos', 'GN_HAM_R400_885',
                         'N20190205S0035.fits')
 
     # Load the spectrograph
@@ -65,7 +66,7 @@ def test_io():
 def test_copy():
     # Test that the Mosaic.copy() method does a deep copy.
 
-    file = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'gemini_gmos', 'GN_HAM_R400_885',
+    file = os.path.join(paths.raw_data_dir(), 'gemini_gmos', 'GN_HAM_R400_885',
                         'N20190205S0035.fits')
 
     # Load the spectrograph
@@ -126,7 +127,7 @@ def test_gemini_gmos():
     """
     dragons_file = dataPaths.tests.get_file_path(
                         'GN_HAM_R400_885_N20190205S0035_dragons_mosaic.fits')
-    file = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'gemini_gmos', 'GN_HAM_R400_885',
+    file = os.path.join(paths.raw_data_dir(), 'gemini_gmos', 'GN_HAM_R400_885',
                         'N20190205S0035.fits')
 
     # Load the spectrograph

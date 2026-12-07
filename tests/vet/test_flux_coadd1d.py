@@ -8,6 +8,7 @@ import numpy as np
 from pypeit.scripts import flux_calib, coadd_1dspec, flux_setup
 from pypeit import specobjs, onespec
 from pypeit.inputfiles import FluxFile, Coadd1DFile, TelluricFile 
+from pypeit_test import paths
 
 def flux_and_validate(flux_file, output_files):
 
@@ -198,16 +199,16 @@ def test_feige110_ltt3218(redux_out, monkeypatch):
         flux_and_validate(flux_setup_ltt3218_with_feige110_output + ".flux", ltt3218_spec1d_files)
 
         # Now update the coadd1d files. We'll use the files from flux_setup updated with the parameters
-        # from the $PYPEIT_DEV/coadd1d_files
+        # from tests/input_files/coadd1d
         updated_feige110_filename = f'updated_{flux_setup_feige110_with_ltt3218_output}.coadd1d'
-        feige110_premade_coadd1d_file = Path(os.environ["PYPEIT_DEV"], "coadd1d_files", 'vlt_xshooter_nir-vis_Feige110.coadd1d')
+        feige110_premade_coadd1d_file = Path(paths.input_file_dir('coadd1d'), 'vlt_xshooter_nir-vis_Feige110.coadd1d')
         coadd1d_file = Coadd1DFile.from_file(str(feige110_premade_coadd1d_file))
         feige110_coadd1d_file.config = coadd1d_file.config
         feige110_output = coadd1d_file.config['coadd1d']['coaddfile']
         feige110_coadd1d_file.write(str(updated_feige110_filename))
 
         updated_ltt3218_filename = f"updated_{flux_setup_ltt3218_with_feige110_output}.coadd1d"
-        ltt3218_premade_coadd1d_file = Path(os.environ["PYPEIT_DEV"], "coadd1d_files", 'vlt_xshooter_nir-vis_LTT3218.coadd1d')
+        ltt3218_premade_coadd1d_file = Path(paths.input_file_dir('coadd1d'), 'vlt_xshooter_nir-vis_LTT3218.coadd1d')
         coadd1d_file = Coadd1DFile.from_file(str(ltt3218_premade_coadd1d_file))
         ltt3218_coadd1d_file.config = coadd1d_file.config
         ltt3218_output = coadd1d_file.config['coadd1d']['coaddfile']

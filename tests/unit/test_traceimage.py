@@ -9,10 +9,11 @@ import numpy as np
 
 from pypeit.images import buildimage
 from pypeit.spectrographs.util import load_spectrograph
+from pypeit_test import paths
 
 @pytest.fixture
 def deimos_flat_files():
-    return [os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'keck_deimos', '830G_L_8400', ifile)
+    return [os.path.join(paths.raw_data_dir(), 'keck_deimos', '830G_L_8400', ifile)
                 for ifile in ['d0914_0014.fits.gz', 'd0914_0015.fits.gz']]
 
 

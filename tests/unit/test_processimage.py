@@ -16,12 +16,13 @@ from pypeit.spectrographs.util import load_spectrograph
 from pypeit.core import procimg
 from pypeit.par.pypeitpar import ProcessImagesPar
 from pypeit import utils
+from pypeit_test import paths
 
 
 @pytest.fixture
 def deimos_flat_files():
     # Longslit in dets 3,7
-    deimos_flat_files = [os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'keck_deimos',
+    deimos_flat_files = [os.path.join(paths.raw_data_dir(), 'keck_deimos',
                                       '830G_L_8400', ifile) 
                             for ifile in ['d0914_0014.fits.gz', 'd0914_0015.fits.gz']]
     assert len(deimos_flat_files) == 2
@@ -29,12 +30,12 @@ def deimos_flat_files():
 
 @pytest.fixture
 def kast_blue_bias_files():
-    return glob.glob(os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'shane_kast_blue',
+    return glob.glob(os.path.join(paths.raw_data_dir(), 'shane_kast_blue',
                                   '600_4310_d55', 'b1?.fits*'))
 
 @pytest.fixture
 def kast_blue_arc_file():
-    return glob.glob(os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'shane_kast_blue',
+    return glob.glob(os.path.join(paths.raw_data_dir(), 'shane_kast_blue',
                                   '600_4310_d55', 'b1.fits*'))
 
 def test_instantiate(deimos_flat_files, kast_blue_bias_files):
@@ -90,7 +91,7 @@ def test_continuum_subtraction(kast_blue_arc_file):
 
 def test_lacosmic():
     spec = load_spectrograph('keck_deimos')
-    file = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_deimos', '1200G_M_5500',
+    file = os.path.join(paths.raw_data_dir(), 'keck_deimos', '1200G_M_5500',
                         'd0315_45929.fits')
     par = ProcessImagesPar(use_biasimage=False, use_pixelflat=False, use_illumflat=False)
     img = rawimage.RawImage(file, spec, 1)

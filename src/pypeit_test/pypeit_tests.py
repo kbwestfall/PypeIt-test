@@ -27,6 +27,8 @@ from pypeit import calibrations
 
 from IPython import embed
 
+from . import paths
+
 # Omit PypeIt's own unit tests from the coverage report.  The path is taken from
 # the installed package so that it does not depend on the name of the directory
 # holding the PypeIt clone.
@@ -215,8 +217,7 @@ class PypeItCalibStepByStep(PypeItTest):
 
         # If the pypeit file isn't being created by pypeit_setup, copy it and update it's path
         if not self.setup.generate_pyp_file:
-            self.pyp_file = template_pypeit_file(self.setup.dev_path,
-                                                 self.setup.instr,
+            self.pyp_file = template_pypeit_file(self.setup.instr,
                                                  self.setup.name,
                                                  False)
 
@@ -304,8 +305,7 @@ class PypeItReduceTest(PypeItTest):
 
         # If the pypeit file isn't being created by pypeit_setup, copy it and update it's path
         if not self.setup.generate_pyp_file:
-            self.pyp_file = template_pypeit_file(self.setup.dev_path,
-                                                 self.setup.instr,
+            self.pyp_file = template_pypeit_file(self.setup.instr,
                                                  self.setup.name,
                                                  self.std)
 
@@ -350,10 +350,10 @@ class PypeItReduceNcpuTest(PypeItReduceTest):
     :data:`NCPU_SUBDIR` subdirectory of the setup's redux directory rather than
     into the directory itself, so neither overwrites the other.
 
-    ``vet_tests/test_ncpu.py`` compares the two.
+    ``tests/vet/test_ncpu.py`` compares the two.
 
     Args:
-        setup (:class:`~test_scripts.test_main.TestSetup`):
+        setup (:class:`~pypeit_test.runner.TestSetup`):
             The setup to reduce.
         pargs (:class:`argparse.Namespace`):
             The parsed command-line arguments.
@@ -376,7 +376,7 @@ class PypeItReduceNcpuTest(PypeItReduceTest):
         # an existing spec1d/spec2d rather than replacing it, so re-running into
         # a directory that already holds products duplicates every object --
         # which would then show up as a bogus serial/parallel mismatch in
-        # vet_tests/test_ncpu.py rather than as the stale state it is.
+        # tests/vet/test_ncpu.py rather than as the stale state it is.
         if self.ncpu_dir.is_dir():
             shutil.rmtree(self.ncpu_dir)
         self.ncpu_dir.mkdir(parents=True)
@@ -491,7 +491,7 @@ class PypeItSensFuncTest(PypeItTest):
         self.sens_file = sens_file
 
         if self.sens_file is not None:
-            self.sens_file = setup.dev_path / 'sensfunc_files' / self.sens_file
+            self.sens_file = paths.input_file_dir('sensfunc') / self.sens_file
 
     def run(self):
 
@@ -534,7 +534,7 @@ class PypeItFluxTest(PypeItTest):
     def __init__(self, setup, pargs):
         super().__init__(setup, pargs, "pypeit_flux", "test_flux")
 
-        self.flux_file = self.setup.dev_path / 'fluxing_files' / f'{self.setup.instr}_{self.setup.name.lower()}.flux'
+        self.flux_file = paths.input_file_dir('flux') / f'{self.setup.instr}_{self.setup.name.lower()}.flux'
 
     def build_command_line(self):
         return ['pypeit_flux_calib', str(self.flux_file)]
@@ -550,7 +550,7 @@ class PypeItFlexureTest(PypeItTest):
     def __init__(self, setup, pargs):
         super().__init__(setup, pargs, "pypeit_multislit_flexure", "test_flexure")
 
-        self.flexure_file = self.setup.dev_path / 'flexure_files' / f'{self.setup.instr}_{self.setup.name.lower()}.flex'
+        self.flexure_file = paths.input_file_dir('flexure') / f'{self.setup.instr}_{self.setup.name.lower()}.flex'
 
     def build_command_line(self):
         return ['pypeit_multislit_flexure', str(self.flexure_file), 'testing_']
@@ -566,7 +566,7 @@ class PypeItCoadd1DTest(PypeItTest):
     def __init__(self, setup, pargs):
         super().__init__(setup, pargs, "pypeit_coadd_1dspec", "test_1dcoadd")
 
-        self.coadd_file = self.setup.dev_path / 'coadd1d_files' / f'{self.setup.instr}_{self.setup.name.lower()}.coadd1d'
+        self.coadd_file = paths.input_file_dir('coadd1d') / f'{self.setup.instr}_{self.setup.name.lower()}.coadd1d'
 
     def build_command_line(self):
 
@@ -663,7 +663,7 @@ class PypeItCoadd2DTest(PypeItTest):
         #self.obj = obj
 
         if coadd_file:
-            self.coadd_file = template_coadd2d_file(setup.dev_path, setup.instr, setup.name)
+            self.coadd_file = template_coadd2d_file(setup.instr, setup.name)
         else:
             self.coadd_file = None
 
@@ -744,7 +744,7 @@ class PypeItTelluricTest(PypeItTest):
         super().__init__(setup, pargs, "pypeit_tellfit", 'test_tellfit')
         self.coadd_file = coadd_file
 
-        self.tell_file = self.setup.dev_path / 'tellfit_files' / f'{self.setup.instr}_{self.setup.name.lower()}.tell' if tell_file else None
+        self.tell_file = paths.input_file_dir('tellfit') / f'{self.setup.instr}_{self.setup.name.lower()}.tell' if tell_file else None
 
     def build_command_line(self):
         command_line = ['pypeit_tellfit', str(self.setup.rdxdir / self.coadd_file)]
@@ -849,7 +849,7 @@ class PypeItQuickLookTest(PypeItTest):
         # instrument that currently does this is Keck/NIRES.  The other QL test
         # all use the calibrations directory from the main `reduce` run as the
         # reference calibrations; i.e., the set '--setup_calib_dir' to
-        # 'USE_CALIB_DIR'.  See test_scripts/test_setups.py.
+        # 'USE_CALIB_DIR'.  See registry.py.
         return self.setup.instr == 'keck_nires' \
                 or (self.setup.instr == 'keck_mosfire' and self.setup.name == 'Y_long') # \
 #                or (self.setup.instr == 'keck_lris_red_mark4' 
@@ -867,7 +867,7 @@ class PypeItQuickLookTest(PypeItTest):
             try:
                 # Build the calibrations with the output going to a log file
                 with open(logfile, "w") as log:
-                    result = subprocess.run([os.path.join(self.setup.dev_path, 'build_ql_calibs'),
+                    result = subprocess.run([str(paths.tool_path('build_ql_calibs')),
                                              self.setup.instr, '-s', self.setup.name,
                                              '--output_dir', self.output_dir,
                                              '--redux_dir', self.redux_dir, '--force_copy'],
@@ -898,16 +898,16 @@ def pypeit_file_name(instr, setup, std=False):
     return '{0}_std.pypeit'.format(base) if std else '{0}.pypeit'.format(base)
 
 
-def template_pypeit_file(dev_path, instr, setup, std=False):
-    return Path(dev_path, 'pypeit_files', pypeit_file_name(instr, setup, std=std))
+def template_pypeit_file(instr, setup, std=False):
+    return paths.input_file_dir('pypeit') / pypeit_file_name(instr, setup, std=std)
 
 
 def coadd2d_file_name(instr, setup):
     return '{0}_{1}.coadd2d'.format(instr, setup.lower())
 
 
-def template_coadd2d_file(dev_path, instr, setup):
-    return Path(dev_path, 'coadd2d_files', coadd2d_file_name(instr, setup))
+def template_coadd2d_file(instr, setup):
+    return paths.input_file_dir('coadd2d') / coadd2d_file_name(instr, setup)
 
 
 def fix_pypeit_file_directory(pyp_file:Path, raw_data:Path, 
@@ -919,7 +919,6 @@ def fix_pypeit_file_directory(pyp_file:Path, raw_data:Path,
 
     Args:
         pyp_file (str): Path to the pypeit file to be corrected.
-        dev_path (str): Path to the development directory.
         raw_data (str): Full path to the raw data for this PypeIt file
         instr (str): Instrument name.
         setup (str): Setup name.

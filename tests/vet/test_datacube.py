@@ -17,13 +17,13 @@ from pypeit.core import standard
 from IPython import embed
 
 import warnings
+from pypeit_test import paths
 warnings.simplefilter("ignore", UserWarning)
 
 
 def test_coadd_datacube(redux_out):
     """ Test the coaddition of spec2D files into datacubes """
     # Setup the dev path
-    dev_path = os.getenv('PYPEIT_DEV')
     # Define the input files
     droot = os.path.join(redux_out,
                          'keck_kcwi',
@@ -89,7 +89,7 @@ def test_coadd_datacube(redux_out):
     # Using the 1D spectrum, generate a sensitivity function to flux the datacube
     # Prepare the output filename
     outfile_sens = output1d_filename.replace('.fits', '_sens.fits')
-    input_senspar = os.path.join(dev_path, 'sensfunc_files', 'keck_kcwi_small_bh2_4200.sens')
+    input_senspar = os.path.join(paths.input_file_dir('sensfunc'), 'keck_kcwi_small_bh2_4200.sens')
     pargs = SensFunc.parse_args(["-o", outfile_sens, "-s", input_senspar, cube_dirc+"spec1d_"+output1d_filename])
     SensFunc.main(pargs)
     # Check the files exist

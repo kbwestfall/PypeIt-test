@@ -15,11 +15,12 @@ from pypeit.metadata import PypeItMetaData
 from pypeit.spectrographs.util import load_spectrograph
 from pypeit import inputfiles
 from pypeit.calibrations import Calibrations
+from pypeit_test import paths
 
 
 def get_kast_blue_files():
     # Check for files
-    file_root = Path(os.getenv('PYPEIT_DEV')) / 'RAW_DATA' / 'shane_kast_blue' / '600_4310_d55'
+    file_root = paths.root_dir() / 'RAW_DATA' / 'shane_kast_blue' / '600_4310_d55'
     assert file_root.exists(), 'Bad raw data directory'
     files = sorted(file_root.glob('b*'))
     assert len(files) > 0
@@ -89,7 +90,7 @@ def test_rm_rows():
 
 
 def test_lris_red_multi_400():
-    file_list = glob.glob(os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_lris_red',
+    file_list = glob.glob(os.path.join(paths.raw_data_dir(), 'keck_lris_red',
                           'multi_400_8500_d560', '*.fits.gz'))
     cfg_lines = ['[rdx]',
                  'spectrograph = keck_lris_red']
@@ -104,7 +105,7 @@ def test_lris_red_multi_400():
 
 
 def test_lris_red_multi():
-    file_list = glob.glob(os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_lris_red',
+    file_list = glob.glob(os.path.join(paths.raw_data_dir(), 'keck_lris_red',
                           'multi*', '*.fits*'))
     cfg_lines = ['[rdx]',
                  'spectrograph = keck_lris_red']
@@ -117,7 +118,7 @@ def test_lris_red_multi():
 
 
 def test_lris_red_multi_calib():
-    file_list = glob.glob(os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_lris_red',
+    file_list = glob.glob(os.path.join(paths.raw_data_dir(), 'keck_lris_red',
                           'multi_400_8500_d560', '*.fits.gz'))
     cfg_lines = ['[rdx]',
                  'spectrograph = keck_lris_red']
@@ -143,7 +144,7 @@ def test_lris_red_multi_calib():
 
 def test_lris_red_multi_run():
     # Perform the setup
-    file_list = glob.glob(os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_lris_red',
+    file_list = glob.glob(os.path.join(paths.raw_data_dir(), 'keck_lris_red',
                           'multi*', '*.fits*'))
     cfg_lines = ['[rdx]',
                  'spectrograph = keck_lris_red']
@@ -162,8 +163,7 @@ def test_lris_red_multi_run():
 
 
 def test_lris_blue_pypeit_overwrite():
-    pypeit_dev = Path(os.environ['PYPEIT_DEV'])
-    f = pypeit_dev / 'pypeit_files' / 'keck_lris_blue_long_400_3400_d560.pypeit'
+    f = paths.input_file_dir('pypeit') / 'keck_lris_blue_long_400_3400_d560.pypeit'
     assert f.is_file(), 'Could not find pypeit file.'
         
     pypeitFile = inputfiles.PypeItFile.from_file(f)

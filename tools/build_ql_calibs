@@ -16,8 +16,8 @@ import shutil
 import glob
 import traceback
 from collections import namedtuple
-from test_scripts.test_main import build_test_setup
-from test_scripts.pypeit_tests import PypeItQuickLookTest
+from pypeit_test.runner import build_test_setup
+from pypeit_test.pypeit_tests import PypeItQuickLookTest
 import argparse
 import warnings
 

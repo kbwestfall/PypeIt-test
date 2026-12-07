@@ -15,6 +15,7 @@ from pypeit.spectrographs.util import load_spectrograph
 from pypeit.metadata import PypeItMetaData
 from pypeit.inputfiles import PypeItFile
 from pypeit import log
+from pypeit_test import paths
 
 # Override pytest-qt's QApplication arguments
 @pytest.fixture(scope="session")
@@ -23,7 +24,7 @@ def qapp_args():
 
 @pytest.fixture
 def raw_data_path():
-    return Path(os.environ['PYPEIT_DEV'], 'RAW_DATA')
+    return paths.raw_data_dir()
 
 def get_test_metadata(raw_data_path):
     # Create a PypeItMetadata to test with

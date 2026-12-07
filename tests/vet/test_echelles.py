@@ -6,10 +6,7 @@ import numpy as np
 
 from pypeit import spec2dobj
 
-sys.path.append(os.path.join(
-    os.path.abspath(
-        os.environ["PYPEIT_DEV"]),"test_scripts"))
-from setups import all_setups
+from pypeit_test.setups import all_setups
 
 import pytest
 

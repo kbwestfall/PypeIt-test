@@ -162,13 +162,14 @@ def main():
     my_args += ' cd /tmp;'
     my_args += f' git clone --branch {pargs.dev_branch}  --depth 1 {pargs.dev_fork} PypeIt-development-suite;'
     my_args += ' cd PypeIt-development-suite;'
-    my_args += ' source source_headless_test.sh;'
+    my_args += ' pip install -e .;'
+    my_args += ' source tools/source_headless_test.sh;'
     # Pixel flat
     my_args += ' echo Copying CALIBS from Google Drive...; rclone --config nautilus/rclone.conf copy gdrive:CALIBS/ CALIBS/;'
     # Raw Data
     my_args += ' echo Copying RAW_DATA from Google Drive...; rclone --config nautilus/rclone.conf copy gdrive:RAW_DATA/ RAW_DATA/;'
     # Run the test 
-    my_args += f' ./pypeit_test -t {int(cpu_request)} {" ".join(arguments)} -r pypeit.report -o /tmp/REDUX_OUT --csv performance.csv {"-v" if pargs.verbose else ""};'
+    my_args += f' pypeit_test -t {int(cpu_request)} {" ".join(arguments)} -r pypeit.report -o /tmp/REDUX_OUT --csv performance.csv {"-v" if pargs.verbose else ""};'
 
     # Tar up the logs
     my_args += f' find /tmp/REDUX_OUT -name "*test*log" -print | tar cfz logtar.tar.gz -T -;'

@@ -1,7 +1,7 @@
 """
 Vet tests for the pypeit_setup_datacube -> pypeit_coadd_datacube ->
-pypeit_extract_datacube afterburn chain (see test_scripts/pypeit_tests.py and
-test_scripts/test_setups.py's _setup_datacube/_coadd_datacube/_extract_datacube
+pypeit_extract_datacube afterburn chain (see src/pypeit_test/pypeit_tests.py and
+src/pypeit_test/registry.py's _setup_datacube/_coadd_datacube/_extract_datacube
 registrations).
 """
 from pathlib import Path

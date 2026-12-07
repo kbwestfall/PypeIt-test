@@ -11,6 +11,7 @@ import pytest
 
 from pypeit.spectrographs.opticalmodel import DetectorMap
 from pypeit.spectrographs.keck_deimos import DEIMOSCameraDistortion, KeckDEIMOSSpectrograph
+from pypeit_test import paths
 
 
 def test_detectormap():
@@ -30,7 +31,7 @@ def test_deimos_distortion():
 
 
 def test_deimos_mask_coordinates():
-    f = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_deimos', '830G_M_8500',
+    f = os.path.join(paths.raw_data_dir(), 'keck_deimos', '830G_M_8500',
                      'DE.20100913.22358.fits.gz')
     spec = KeckDEIMOSSpectrograph()
     spec.get_grating(f)
@@ -48,7 +49,7 @@ def test_deimos_mask_coordinates():
 
 
 def test_deimos_ccd_slits():
-    f = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_deimos', '830G_M_8500',
+    f = os.path.join(paths.raw_data_dir(), 'keck_deimos', '830G_M_8500',
                      'DE.20100913.22358.fits.gz')
     spec = KeckDEIMOSSpectrograph()
     spec.get_grating(f)

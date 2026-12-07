@@ -16,11 +16,12 @@ from pypeit import wavecalib
 from pypeit import pypeitsetup
 
 from pypeit.tests.tstutils import dummy_fitstbl, data_output_path
+from pypeit_test import paths
 
 @pytest.fixture
 def fitstbl():
     # Check for files
-    root = Path(os.getenv('PYPEIT_DEV'), 'RAW_DATA/shane_kast_blue/600_4310_d55').absolute()
+    root = Path(paths.raw_data_dir(), 'shane_kast_blue/600_4310_d55').absolute()
     files = [ 
         root / 'b1.fits.gz',    # arc
         root / 'b11.fits.gz',   # trace

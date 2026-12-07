@@ -11,6 +11,7 @@ from pypeit import coadd2d
 from pypeit import inputfiles
 from pypeit import specobjs
 from pypeit.spectrographs.util import load_spectrograph
+from pypeit_test import paths
 
 
 def test_offsets_and_weights(redux_out):
@@ -146,12 +147,12 @@ def test_spat_spec_fract(redux_out):
     # TODO: I think this may be the only time that we had tried to grab the
     # parent of the `redux_out` directory, assuming it is the same as the
     # top-level directory dev-suite directory.
-#    coadd2dfname = Path(redux_out).absolute().parent / 'coadd2d_files'/ 'gemini_gmos_gs_ham_b600_mos.coadd2d'
+#    coadd2dfname = Path(redux_out).absolute().parent / 'tests' / 'input_files' / 'coadd2d' / 'gemini_gmos_gs_ham_b600_mos.coadd2d'
     # I changed it to the below instead, mimicking how the top-level directory
     # is defined in the unit tests.  We may want to define a `redux_in` or
     # `dev_root` fixture for this.
     coadd2dfname = (
-        Path(os.getenv('PYPEIT_DEV')).absolute() / 'coadd2d_files'
+        paths.input_file_dir('coadd2d').absolute()
         / 'gemini_gmos_gs_ham_b600_mos.coadd2d'
     )
     coadd_dir = _redux_out / 'Science_coadd'

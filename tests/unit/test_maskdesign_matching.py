@@ -8,6 +8,7 @@ import numpy as np
 from pypeit.images import buildimage
 from pypeit.spectrographs.util import load_spectrograph
 from pypeit.edgetrace import EdgeTraceSet
+from pypeit_test import paths
 
 
 # This test check that `maskdesign_matching` method is properly assigning DEIMOS slit-mask design IDs
@@ -16,10 +17,10 @@ from pypeit.edgetrace import EdgeTraceSet
 # Load flats files
 def flat_files(instr='keck_deimos'):
     if instr == 'keck_deimos':
-        return [os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'keck_deimos', '1200G_Cooper', ifile)
+        return [os.path.join(paths.raw_data_dir(), 'keck_deimos', '1200G_Cooper', ifile)
                 for ifile in ['d0115_0023.fits.gz', 'd0115_0024.fits.gz', 'd0115_0025.fits.gz']]
     elif instr == 'keck_mosfire':
-        return [os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'keck_mosfire', 'J_multi', ifile)
+        return [os.path.join(paths.raw_data_dir(), 'keck_mosfire', 'J_multi', ifile)
                     for ifile in ['m191015_0002.fits', 'm191015_0003.fits', 'm191015_0004.fits']]
 
 
@@ -189,7 +190,7 @@ def test_add_missing_slits():
 
 def test_overlapped_slits():
     # Load flats frames that have overlapping alignment slits.
-    deimos_flats = [os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'keck_deimos',
+    deimos_flats = [os.path.join(paths.raw_data_dir(), 'keck_deimos',
                                  '1200G_alignslit', ifile)
                         for ifile in ['DE.20110529.11732.fits', 'DE.20110529.11813.fits',
                                       'DE.20110529.11895.fits']]

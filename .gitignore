@@ -38,7 +38,7 @@ nautilus/Reports/*.report
 # Annyoing bits and pieces
 *.obslog
 
-unit_tests/*.sorted
+tests/unit/*.sorted
 # Added by KBW
 sync_with_teamdrive
 notes

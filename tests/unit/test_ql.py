@@ -14,10 +14,11 @@ import numpy as np
 from pypeit import pypeitsetup
 from pypeit import PypeItError
 from pypeit.scripts import ql
+from pypeit_test import paths
 
 def test_dither_parse():
 
-    dev_root = Path(os.environ['PYPEIT_DEV']).absolute()
+    dev_root = paths.root_dir().absolute()
     data_root = dev_root / 'RAW_DATA' / 'keck_nires'
 
     files = sorted(list((data_root / 'ABBA_nostandard').glob('*fits*')))
@@ -75,7 +76,7 @@ def test_run_ql():
     Test a basic execution of QL that only requires raw files.  This could also
     go in test_scripts.py ...
     """
-    rawpath = Path(os.environ['PYPEIT_DEV']).absolute() \
+    rawpath = paths.root_dir().absolute() \
                     / 'RAW_DATA' / 'shane_kast_blue' / '600_4310_d55'
     rdxpath = Path().absolute() / 'test_ql'
 

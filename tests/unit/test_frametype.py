@@ -12,11 +12,11 @@ import pytest
 
 from pypeit.pypeitsetup import PypeItSetup
 from pypeit.inputfiles import PypeItFile
+from pypeit_test import paths
 
 def test_deimos():
     # Raw DEIMOS directory
-    raw_dir = os.path.join(os.getenv('PYPEIT_DEV'), 
-                           'RAW_DATA', 'keck_deimos')
+    raw_dir = os.path.join(paths.raw_data_dir(), 'keck_deimos')
 
     # Get the list of setup directories
     setups = glob.glob(os.path.join(raw_dir, '*'))
@@ -30,8 +30,7 @@ def test_deimos():
     for setup in setups:
  
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = os.path.join(os.getenv('PYPEIT_DEV'), 'pypeit_files',
-                                      'keck_deimos_{0}.pypeit'.format(
+        by_hand_pypeit = os.path.join(paths.input_file_dir('pypeit'), 'keck_deimos_{0}.pypeit'.format(
                                         os.path.split(setup)[1].lower()))
 
         if not os.path.isfile(by_hand_pypeit):
@@ -70,8 +69,7 @@ def test_deimos():
 
 def test_mosfire():
     # Raw MOSFIRE directory
-    raw_dir = os.path.join(os.getenv('PYPEIT_DEV'), 
-                           'RAW_DATA', 'keck_mosfire')
+    raw_dir = os.path.join(paths.raw_data_dir(), 'keck_mosfire')
 
     # Get the list of setup directories
     setups = [os.path.join(raw_dir, isetup)
@@ -86,8 +84,7 @@ def test_mosfire():
     for setup in setups:
 
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = os.path.join(os.getenv('PYPEIT_DEV'), 'pypeit_files',
-                                      'keck_mosfire_{0}.pypeit'.format(
+        by_hand_pypeit = os.path.join(paths.input_file_dir('pypeit'), 'keck_mosfire_{0}.pypeit'.format(
                                           os.path.split(setup)[1].lower()))
 
         if not os.path.isfile(by_hand_pypeit):
@@ -124,7 +121,7 @@ def test_mosfire():
 def test_nires():
 
     # Raw NIRES directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
 
     raw_dir = dev_root / 'RAW_DATA' / 'keck_nires'
@@ -142,7 +139,7 @@ def test_nires():
     for setup in setups:
  
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = dev_root / 'pypeit_files' / f'keck_nires_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_nires_{setup.name.lower()}.pypeit'
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -181,7 +178,7 @@ def test_nires():
 
 def test_lris_red():
     # Raw LRIS RED directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
 
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_red'
@@ -201,7 +198,7 @@ def test_lris_red():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = dev_root / 'pypeit_files' / f'keck_lris_red_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_lris_red_{setup.name.lower()}.pypeit'
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -240,7 +237,7 @@ def test_lris_red():
 
 def test_lris_red_orig():
     # Raw LRIS RED ORIG directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
 
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_red_orig'
@@ -257,7 +254,7 @@ def test_lris_red_orig():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = dev_root / 'pypeit_files' / f'keck_lris_red_orig_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_lris_red_orig_{setup.name.lower()}.pypeit'
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -296,7 +293,7 @@ def test_lris_red_orig():
 
 def test_lris_red_mark4():
     # Raw LRIS RED MARK 4 directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
 
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_red_mark4'
@@ -314,7 +311,7 @@ def test_lris_red_mark4():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = dev_root / 'pypeit_files' / f'keck_lris_red_mark4_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_lris_red_mark4_{setup.name.lower()}.pypeit'
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -353,7 +350,7 @@ def test_lris_red_mark4():
 
 def test_lris_blue():
     # Raw LRIS BLUE directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
 
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_blue'
@@ -371,7 +368,7 @@ def test_lris_blue():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = dev_root / 'pypeit_files' / f'keck_lris_blue_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_lris_blue_{setup.name.lower()}.pypeit'
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -410,7 +407,7 @@ def test_lris_blue():
 
 def test_lris_blue_orig():
     # Raw LRIS BLUE ORIG directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
 
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_blue_orig'
@@ -427,7 +424,7 @@ def test_lris_blue_orig():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = dev_root / 'pypeit_files' / f'keck_lris_blue_orig_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_lris_blue_orig_{setup.name.lower()}.pypeit'
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -466,7 +463,7 @@ def test_lris_blue_orig():
 
 def test_hires():
     # Raw HIRES directory
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
 
     raw_dir = dev_root / 'RAW_DATA' / 'keck_hires'
@@ -485,7 +482,7 @@ def test_hires():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = dev_root / 'pypeit_files' / f'keck_hires_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_hires_{setup.name.lower()}.pypeit'
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -534,7 +531,7 @@ def test_shane_hamspec():
 
     Generated by JXP and Claude.
     """
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), \
         f'PypeIt development suite directory does not exist: {dev_root}'
 
@@ -543,7 +540,7 @@ def test_shane_hamspec():
         setup = dev_root / 'RAW_DATA' / 'shane_hamspec' / setup_name
         assert setup.exists(), f'Raw data directory does not exist: {setup}'
 
-        by_hand_pypeit = dev_root / 'pypeit_files' \
+        by_hand_pypeit = paths.input_file_dir('pypeit') \
             / f'shane_hamspec_{setup.name.lower()}.pypeit'
         assert by_hand_pypeit.exists(), \
             f'By-hand pypeit file does not exist: {by_hand_pypeit}'
@@ -585,7 +582,7 @@ def test_shane_hamspec():
 
 def test_vet_assigned_ftypes():
 
-    dev_root = Path(os.getenv('PYPEIT_DEV')).absolute()
+    dev_root = paths.root_dir().absolute()
     assert dev_root.exists(), f'PypeIt development suite directory does not exist: {dev_root}'
 
     raw_dir = dev_root / 'RAW_DATA' / 'keck_lris_blue' / 'long_600_4000_d560_slitless'

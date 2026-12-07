@@ -17,6 +17,7 @@ import pytest
 
 from pypeit.scripts.setup import Setup
 from pypeit.dashboard.model import DashboardModel, LOAD_DERIVED
+from pypeit_test import paths
 
 
 def test_dashboard_model_derive(tmp_path):
@@ -32,10 +33,9 @@ def test_dashboard_model_derive(tmp_path):
     Returns:
         None.
     """
-    dev = os.environ.get('PYPEIT_DEV')
-    if dev is None:
+    if os.environ.get('PYPEIT_DEV') is None:
         pytest.skip('PYPEIT_DEV not set')
-    rawdir = Path(dev) / 'RAW_DATA' / 'shane_kast_blue' / '600_4310_d55'
+    rawdir = paths.raw_data_dir() / 'shane_kast_blue' / '600_4310_d55'
     if not rawdir.is_dir():
         pytest.skip('RAW_DATA/shane_kast_blue/600_4310_d55 not available')
 

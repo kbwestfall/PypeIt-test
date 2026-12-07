@@ -16,15 +16,16 @@ from pypeit.spectrographs.keck_deimos import KeckDEIMOSSpectrograph
 from pypeit.spectrographs.util import load_spectrograph
 from pypeit.tests.tstutils import data_output_path
 from pypeit.utils import index_of_x_eq_y
+from pypeit_test import paths
 
 
 # Load flats files
 def flat_files(instr='keck_deimos'):
     if instr == 'keck_deimos':
-        return [os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_deimos', '830G_M_8500', ifile)
+        return [os.path.join(paths.raw_data_dir(), 'keck_deimos', '830G_M_8500', ifile)
                 for ifile in ['DE.20100913.57161.fits.gz', 'DE.20100913.57006.fits.gz']]
     elif instr == 'keck_mosfire':
-        return [os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_mosfire', 'J_multi', ifile)
+        return [os.path.join(paths.raw_data_dir(), 'keck_mosfire', 'J_multi', ifile)
                     for ifile in ['m191015_0002.fits', 'm191015_0003.fits', 'm191015_0004.fits']]
 
 
@@ -102,8 +103,7 @@ def test_assign_maskinfo_add_missing(redux_out):
             dither_off = None
 
         elif name == 'keck_mosfire':
-            dither_off = instrument.parse_dither_pattern([os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA',
-                                                                       'keck_mosfire', 'J_multi',
+            dither_off = instrument.parse_dither_pattern([os.path.join(paths.raw_data_dir(), 'keck_mosfire', 'J_multi',
                                                                        'm191014_0170.fits')])[2][0]
 
         # get object positions from slitmask design and slitmask offsets
@@ -148,7 +148,7 @@ def test_assign_maskinfo_add_missing(redux_out):
 
 # def test_dith_obs():
 #     instr_names = ['keck_deimos']
-#     flat_files = [os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'keck_deimos',
+#     flat_files = [os.path.join(paths.raw_data_dir(), 'keck_deimos',
 #                               '830G_M_9000_dither', ifile)
 #                     for ifile in ['DE.20141022.12107.fits', 'DE.20141022.12185.fits',
 #                                   'DE.20141022.12263.fits']]
@@ -178,7 +178,7 @@ def test_assign_maskinfo_add_missing(redux_out):
 #         det_par = instrument.get_detector_par(det, hdu=hdul)
 #
 #         if name == 'keck_deimos':
-#             specobjs_file = os.path.join(os.getenv('PYPEIT_DEV'), 'Cooked', 'Science',
+#             specobjs_file = os.path.join(paths.root_dir(), 'Cooked', 'Science',
 #                                          'spec1d_DE.20141021.35719-GOODSS_DEIMOS_20141021T095514.045.fits')
 #
 #         sobjs = specobjs.SpecObjs.from_fitsfile(specobjs_file)
@@ -220,7 +220,7 @@ def test_assign_maskinfo_add_missing(redux_out):
 #                 'Wrong object (yg_21385) location on the dithered DEIMOS slit'
 
 def test_deimosslitmask():
-    f = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_deimos', '830G_M_8500',
+    f = os.path.join(paths.raw_data_dir(), 'keck_deimos', '830G_M_8500',
                      'DE.20100913.22358.fits.gz')
     spec = KeckDEIMOSSpectrograph()
     spec.get_slitmask(f)
@@ -285,7 +285,7 @@ def test_deimos_flipped_slitpa(redux_out):
     # The slits with PA=90 are more than 90degrees from the mask PA, so they need to be flipped.
 
     # read raw file
-    raw_file = os.path.join(os.environ['PYPEIT_DEV'], 'RAW_DATA', 'keck_deimos', '600ZD_M_6500', 'd1010_0019.fits.gz')
+    raw_file = os.path.join(paths.raw_data_dir(), 'keck_deimos', '600ZD_M_6500', 'd1010_0019.fits.gz')
 
     hdu = fits.open(raw_file)
 

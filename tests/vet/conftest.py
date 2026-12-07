@@ -3,10 +3,11 @@
 
 import pytest
 import os 
+from pypeit_test import paths
 
 def pytest_addoption(parser):
     parser.addoption("--redux_out", action="store", 
-                     default=os.path.join(os.getenv('PYPEIT_DEV'), "REDUX_OUT"),
+                     default=os.path.join(paths.root_dir(), "REDUX_OUT"),
                      help="Location of dev-suite REDUX_OUT directory")
 
 @pytest.fixture

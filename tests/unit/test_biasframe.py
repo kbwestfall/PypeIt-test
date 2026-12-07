@@ -18,6 +18,7 @@ from pypeit.calibframe import CalibFrame
 from pypeit.images.mosaic import Mosaic
 from pypeit.tests.tstutils import data_output_path
 from pypeit.spectrographs.util import load_spectrograph
+from pypeit_test import paths
 
 
 # Init a few things
@@ -31,7 +32,7 @@ calib_dir = data_output_path('')
 
 @pytest.fixture
 def kast_blue_bias_files():
-    root = Path(os.getenv('PYPEIT_DEV')).absolute() / 'RAW_DATA' / 'shane_kast_blue' / '600_4310_d55'
+    root = paths.root_dir().absolute() / 'RAW_DATA' / 'shane_kast_blue' / '600_4310_d55'
     kast_blue_files = sorted(list(root.glob('b1?.fits*')))
     return [str(f) for f in kast_blue_files[5:]]
 
@@ -71,7 +72,7 @@ def test_io(kast_blue_bias_files):
 
 
 def test_process_multidet():
-    files = glob.glob(os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'gemini_gmos',
+    files = glob.glob(os.path.join(paths.raw_data_dir(), 'gemini_gmos',
                                    'GN_HAM_R400_885', 'N20190205S024*.fits'))
     files.sort()
     spec = load_spectrograph('gemini_gmos_north_ham')
@@ -90,7 +91,7 @@ def test_process_multidet():
 
 
 def test_mosaic_io():
-    files = glob.glob(os.path.join(os.getenv('PYPEIT_DEV'), 'RAW_DATA', 'gemini_gmos',
+    files = glob.glob(os.path.join(paths.raw_data_dir(), 'gemini_gmos',
                                    'GN_HAM_R400_885', 'N20190205S024*.fits'))
     files.sort()
     spec = load_spectrograph('gemini_gmos_north_ham')

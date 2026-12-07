@@ -1,0 +1,26 @@
+[project]
+name = "pypeit-test"
+version = "0.1.0.dev0"
+description = "Regression and integration tests for PypeIt"
+readme = "README.rst"
+authors = [
+    {name = "PypeIt Collaboration", email = "pypeit@ucolick.org"},
+]
+requires-python = ">=3.11,<3.15"
+dependencies = [
+    "pypeit[dev]",
+]
+
+[project.scripts]
+pypeit_test = "pypeit_test.runner:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"
