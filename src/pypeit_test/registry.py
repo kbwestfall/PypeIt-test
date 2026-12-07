@@ -7,8 +7,8 @@ instruments, setups, tests or test types.
 
 To add a new instrument and/or setup to the dev suite:
 
-1) Make sure the necessary raw data, pypeit files, and other test files are in the PypeIt-development-suite repo and
-   the development suite google drive. See https://pypeit.readthedocs.io/en/latest/development.html#development-suite
+1) Make sure the necessary raw data, pypeit files, and other test files are in the PypeIt-test repository and
+   the shared Google Drive. See https://pypeit.readthedocs.io/en/latest/development.html#development-suite
 2) Add the instrument and setup(s) to the all_setups dict
 3) If this is a new instrument, add the instrument to the supported_instruments list.
 3) If additional tests are desired add 'instrument/setup' to the desired test attribute.
@@ -34,7 +34,7 @@ To add a new type of test:
 Attributes:
     _reduce_setups:          The test setups that support reduction. A dict of instruments to the supported test
                              setups for the instrument.
-                             Each setup should have data in $PYPEIT_DEV/RAW_DATA/instrument/setup
+                             Each setup should have data in $PYPEIT_TST/RAW_DATA/instrument/setup
     all_setups:              All of test setups that comprise the "reduce", "afterburn", and "ql" tests in the dev
                              suite. Effectively all of the test that are not run by pytest.
     all_tests:               A list of the test types supported by the dev suite and which test setups they are run

@@ -33,8 +33,8 @@ def test_dashboard_model_derive(tmp_path):
     Returns:
         None.
     """
-    if os.environ.get('PYPEIT_DEV') is None:
-        pytest.skip('PYPEIT_DEV not set')
+    if os.environ.get('PYPEIT_TST') is None:
+        pytest.skip('PYPEIT_TST not set')
     rawdir = paths.raw_data_dir() / 'shane_kast_blue' / '600_4310_d55'
     if not rawdir.is_dir():
         pytest.skip('RAW_DATA/shane_kast_blue/600_4310_d55 not available')

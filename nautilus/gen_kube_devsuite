@@ -102,7 +102,7 @@ def main():
         sys.exit(1)
 
     # Load the default
-    def_yaml_file = os.path.join(os.getenv('PYPEIT_DEV'), 
+    def_yaml_file = os.path.join(os.getenv('PYPEIT_TST'), 
                                  'nautilus', 
                                  'kube_dev_suite.yaml')
     with open(def_yaml_file, 'r') as stream:
@@ -160,8 +160,8 @@ def main():
     
     # Dev suite
     my_args += ' cd /tmp;'
-    my_args += f' git clone --branch {pargs.dev_branch}  --depth 1 {pargs.dev_fork} PypeIt-development-suite;'
-    my_args += ' cd PypeIt-development-suite;'
+    my_args += f' git clone --branch {pargs.dev_branch}  --depth 1 {pargs.dev_fork} PypeIt-test;'
+    my_args += ' cd PypeIt-test;'
     my_args += ' pip install -e .;'
     my_args += ' source tools/source_headless_test.sh;'
     # Pixel flat

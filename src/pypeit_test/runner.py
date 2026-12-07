@@ -37,7 +37,7 @@ class TestPriorityList(object):
     """A class for reading and updating the order test setups are are tested.
     
     The order that test setups should be tested in is stored as a list of instr/setup keys in a file named 
-    'test_priority_list' in $PYPEIT_DEV. This class is responsible for reading, writing and updating the file, and
+    'test_priority_list' in $PYPEIT_TST. This class is responsible for reading, writing and updating the file, and
     for translating the order into a priority that can be used in a PriorityQueue.
     
     To determine the order to run tests, the slowest tests are run first in order to optimize CPU efficiency when
@@ -673,12 +673,12 @@ def parser(options=None):
     parser = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter,
                                      description='Run pypeit tests on a set of instruments.  '
                                                  'Typical call for testing pypeit when developing '
-                                                 'new code is `./pypeit_test all`.  Execution '
-                                                 'requires you to have a PYPEIT_DEV environmental '
+                                                 'new code is `pypeit_test all`.  Execution '
+                                                 'requires you to have a PYPEIT_TST environmental '
                                                  'variable, pointing to the top-level directory '
-                                                 'of the dev-suite repository (typically the '
-                                                 'location of this script).  Raw data for testing '
-                                                 'is expected to be at ${PYPEIT_DEV}/RAW_DATA.  '
+                                                 'of the PypeIt-test repository.  Raw data for '
+                                                 'testing is expected to be at '
+                                                 '${PYPEIT_TST}/RAW_DATA.  '
                                                  'To run all tests for the supported instruments, '
                                                  'use \'all\'.  To only run the basic '
                                                  'reductions, use \'reduce\'.  To only run the '

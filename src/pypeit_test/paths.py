@@ -13,7 +13,7 @@ def root_dir():
     """
     Return the top-level directory of the test-suite checkout.
 
-    The directory is given by the ``PYPEIT_DEV`` environment variable.  It holds
+    The directory is given by the ``PYPEIT_TST`` environment variable.  It holds
     (or links to) ``RAW_DATA``, and it contains the ``tests`` and ``tools``
     directories.
 
@@ -25,12 +25,12 @@ def root_dir():
     Raises
     ------
     EnvironmentError
-        Raised if ``PYPEIT_DEV`` is not set.
+        Raised if ``PYPEIT_TST`` is not set.
     """
-    root = os.environ.get('PYPEIT_DEV')
+    root = os.environ.get('PYPEIT_TST')
     if root is None:
         raise EnvironmentError(
-            'Environment must include PYPEIT_DEV, which points to the top-level directory of '
+            'Environment must include PYPEIT_TST, which points to the top-level directory of '
             'the test suite.'
         )
     return Path(root)

@@ -1,28 +1,44 @@
-The Python Spectroscopic Data Reduction Pipeline (PypeIt) development suite
-===========================================================================
+PypeIt-test: the test suite for the Python Spectroscopic Data Reduction Pipeline (PypeIt)
+=========================================================================================
 
-This repository provides data and input files used for testing `PypeIt
-<https://github.com/pypeit/PypeIt>`__.
+.. note::
+
+    **This repository is pre-release.**  It is being separated from
+    `PypeIt-development-suite <https://github.com/pypeit/PypeIt-development-suite>`__
+    and refactored.  Until the cut-over, the development suite remains
+    authoritative for test development, and pull requests to this repository are
+    not accepted.
+
+This repository provides the test harness, input files and tests used to test
+`PypeIt <https://github.com/pypeit/PypeIt>`__ on real data.
 
 Installation
 ------------
 
-To install, run:
+``PypeIt-test`` requires a development installation of PypeIt, with its ``dev``
+extra.  For example, from a clone of the PypeIt repository:
 
 .. code-block:: console
 
-    git clone https://github.com/pypeit/PypeIt-development-suite.git
+    pip install -e ".[dev]"
 
-This pulls the versioned files into a directory called
-``PypeIt-development-suite``.  Both the testing script in this repo and
-the tests that are included with the PypeIt code expect an environmental
-variable that points to this directory.  For example,
+Then clone this repository and install it:
+
+.. code-block:: console
+
+    git clone <PypeIt-test repository URL> PypeIt-test
+    cd PypeIt-test
+    pip install -e .
+
+This installs the ``pypeit_test`` command.  The command and the tests expect an
+environment variable, ``PYPEIT_TST``, that points to the top level of the
+``PypeIt-test`` checkout.  For example,
 
  - If you use c-shell, add the following to your ``~/.cshrc``:
 
    .. code-block:: console
-   
-    setenv PYPEIT_DEV ${HOME}/PypeIt-development-suite
+
+    setenv PYPEIT_TST ${HOME}/PypeIt-test
 
  - If you use zsh (the default shell on macOS) or bash, add the following to
    your ``~/.zshrc`` for zsh or, for bash, your ``~/.bashrc`` or
@@ -30,8 +46,10 @@ variable that points to this directory.  For example,
 
    .. code-block:: console
 
-    export PYPEIT_DEV=${HOME}/PypeIt-development-suite
+    export PYPEIT_TST=${HOME}/PypeIt-test
 
+Until the cut-over, PypeIt's own documentation build still uses ``PYPEIT_DEV``,
+pointing to the development suite.
 
 Data Access
 -----------
@@ -40,14 +58,13 @@ Given its volume, this repo does not contain the raw data.  Instead the
 raw test data are hosted in a
 `Google Drive <https://drive.google.com/drive/folders/1oh19siB1-F0jjmY-F_jr73eA-TQYEiFW?usp=sharing>`__.
 
-The easiest way to access the
-development suite data is to download and use `Google Drive
+The easiest way to access the test data is to download and use `Google Drive
 for desktop <https://support.google.com/googleone/answer/10838124>`__.  Google
 Drive for desktop is a Dropbox-like application that syncs your Google Drive
 with a local directory on your machine.
 
-Using Google Drive for desktop, you will be able to access the development
-suite data under your local Google Drive mount point, at a path like:
+Using Google Drive for desktop, you will be able to access the test data under
+your local Google Drive mount point, at a path like:
 
 ``<Google Drive mount point>/My Drive/PypeIt-development-suite/``
 
@@ -55,55 +72,57 @@ The location of the mount point depends on your operating system and the
 version of Google Drive for desktop; check the application's preferences if
 you are unsure.
 
-If ``PypeIt-development-suite`` does not appear under ``My Drive``, go to the Google Drive web interface, find it under ``Shared with me``,
-right click it, and select ``Add shortcut to drive``.
+If ``PypeIt-development-suite`` does not appear under ``My Drive``, go to the
+Google Drive web interface, find it under ``Shared with me``, right click it, and
+select ``Add shortcut to drive``.
 
-If you cannot or would rather
-not use Google Drive for desktop, you can simply download the appropriate files directly using the Google Drive web interface (although this can be a bit onerous and does not keep in sync with the remote Google Drive). Alternately you can use `rclone <https://rclone.org/>`__ to manually copy or sync with the Google Drive.
-
+If you cannot or would rather not use Google Drive for desktop, you can simply
+download the appropriate files directly using the Google Drive web interface
+(although this can be a bit onerous and does not keep in sync with the remote
+Google Drive). Alternately you can use `rclone <https://rclone.org/>`__ to
+manually copy or sync with the Google Drive.
 
 The Google Drive contains the ``RAW_DATA`` directory that must be accessible
 for testing PypeIt (see below).
 
   - If you download the data directly from the Google Drive, place it in
-    your ``PypeIt-development-suite`` directory.  **Make sure that you *do
-    not* add this directory to the repo!**
+    your ``PypeIt-test`` directory.  **Make sure that you *do not* add this
+    directory to the repo!**
 
   - If you're using Google Drive for desktop, add a symlink to your
-    ``PypeIt-development-suite`` directory as follows (be sure to quote the
-    path, otherwise the space in "My Drive" will cause problems):
+    ``PypeIt-test`` directory as follows (be sure to quote the path, otherwise
+    the space in "My Drive" will cause problems):
 
     .. code-block:: console
 
-        cd $PYPEIT_DEV
+        cd $PYPEIT_TST
         ln -s "<Google Drive mount point>/My Drive/PypeIt-development-suite/RAW_DATA" RAW_DATA
 
 Testing PypeIt
 --------------
 
-This suite includes several examples of the PypeIt data reduction process 
+This suite includes several examples of the PypeIt data reduction process
 for some of the supported instruments.
 
-If you have `PypeIt <https://github.com/pypeit/PypeIt>`__ installed, you
-should be able to run the tests in this directory using the
-``pypeit_test`` script. It requires the PypeIt ``run_pypeit`` script to be on
-your ``PATH`` and the ``PYPEIT_DEV`` environment variable to be set (see
-above). It has one required argument, the type of tests to run.
+The tests are run with the ``pypeit_test`` command, which works from any
+directory.  It requires the PypeIt ``run_pypeit`` script to be on your ``PATH``
+and the ``PYPEIT_TST`` environment variable to be set (see above). It has one
+required argument, the type of tests to run.
 
 .. code-block:: console
 
-    $ $PYPEIT_DEV/pypeit_test all
+    $ pypeit_test all
 
-The above runs all pypeit tests, including the unit tests in the PypeIt 
+The above runs all pypeit tests, including the unit tests in the PypeIt
 installation. To run a subset of tests you can specify one or more test type. For example:
 
 .. code-block:: console
 
     # Run the non-pytest tests, similar to develop in prior versions
-    $ $PYPEIT_DEV/pypeit_test reduce afterburn ql
+    $ pypeit_test reduce afterburn ql
 
     # Run reduce tests followed by the vet pytest tests
-    $ $PYPEIT_DEV/pypeit_test reduce vet
+    $ pypeit_test reduce vet
 
 All of the supported test test types are shown in the table below.
 
@@ -111,7 +130,7 @@ All of the supported test test types are shown in the table below.
 Test Type     Description
 ============= ==============================================================================================================
 pypeit_tests  Runs the pytest tests installed with PypeIt in pypeit/tests. These tests are self contained and can run in CI.
-unit          Runs the pytest tests in $PYPEIT_DEV/unit_tests. These tests require the RAW_DATA directory.
+unit          Runs the pytest tests in $PYPEIT_TST/tests/unit. These tests require the RAW_DATA directory.
 reduce        Runs the reduction tests that call run_pypeit directly.
 afterburn     Runs the PypeIt tests that directly call PypeIt post-reduction tools (e.g. flux calibration, coadding, etc). ``after`` is accepted as an alias.
 ql            Runs the Quick Look tests.
@@ -127,26 +146,40 @@ The unit and vet tests can also be run directly using pytest. For example:
 
 .. code-block:: console
 
-    $ cd $PYPEIT_DEV
+    $ cd $PYPEIT_TST
 
-    # Run all dev-suite unit tests
-    $ pytest unit_tests  
+    # Run all unit tests
+    $ pytest tests/unit
 
-    # Run all dev-suite vet tests
-    $ pytest vet_tests   
+    # Run all vet tests
+    $ pytest tests/vet
 
-    # Run the script tests in both unit_tests and vet_tests
-    $ pytest unit_tests/test_scripts.py vet_tests/test_scripts.py
+    # Run the script tests in both tests/unit and tests/vet
+    $ pytest tests/unit/test_scripts.py tests/vet/test_scripts.py
 
 The vet tests check the products of earlier ``reduce`` and ``afterburn`` runs.
-By default they look for them in ``$PYPEIT_DEV/REDUX_OUT``; use the
+By default they look for them in ``$PYPEIT_TST/REDUX_OUT``; use the
 ``--redux_out`` option to point them elsewhere:
 
 .. code-block:: console
 
-    $ pytest vet_tests --redux_out /path/to/REDUX_OUT
+    $ pytest tests/vet --redux_out /path/to/REDUX_OUT
 
 See the `pytest docs <https://docs.pytest.org/>`__ for more information on running pytest.
+
+Testing the test harness
+------------------------
+
+The code that runs the tests is the ``pypeit_test`` Python package, in
+``src/pypeit_test/``.  Its own tests are in ``src/pypeit_test/tests/`` and are run
+with:
+
+.. code-block:: console
+
+    $ pytest --pyargs pypeit_test
+
+These tests do not run PypeIt and need no raw data.  They are also run by the
+repository's continuous integration.
 
 Selecting test setups and instruments to test
 ---------------------------------------------
@@ -158,14 +191,13 @@ an instrument or by using a ``/`` between instrument and setup name. For example
 .. code-block:: console
 
     # Run all of pytest tests and all of the shane_kast_blue and shane_kast_red tests
-    cd $PYPEIT_DEV
-    $ ./pypeit_test all -i shane_kast_blue shane_kast_red
+    $ pypeit_test all -i shane_kast_blue shane_kast_red
 
     # Run one reduce test from shane_kast_blue and shane_kast_red respectively
-    $ ./pypeit_test reduce -i shane_kast_blue shane_kast_red -s 600_4310_d55 600_7500_d57
+    $ pypeit_test reduce -i shane_kast_blue shane_kast_red -s 600_4310_d55 600_7500_d57
 
     # Run the same tests as above, using the / syntax
-    $ ./pypeit_test reduce -s shane_kast_blue/600_4310_d55 shane_kast_red/600_7500_d57
+    $ pypeit_test reduce -s shane_kast_blue/600_4310_d55 shane_kast_red/600_7500_d57
 
 Run ``pypeit_test list`` to see a list of all supported instruments and setups.
 
@@ -176,7 +208,7 @@ A test report can be generated using the ``-r`` option, for example:
 
 .. code-block:: console
 
-    $PYPEIT_DEV/pypeit_test all -r test_report.txt
+    pypeit_test all -r test_report.txt
 
 The contents of the report contain complete pytest output and additional information about the test setups run. Below is an example of some of the output:
 
@@ -211,7 +243,7 @@ The contents of the report contain complete pytest output and additional informa
 
     -------------------------
     Directories:
-            Raw data: /tmp/PypeIt-development-suite/RAW_DATA/shane_kast_blue/830_3460_d46
+            Raw data: /tmp/PypeIt-test/RAW_DATA/shane_kast_blue/830_3460_d46
         PypeIt output: /tmp/REDUX_OUT/shane_kast_blue/830_3460_d46
     Files:
         .pypeit file: None
@@ -253,14 +285,13 @@ The contents of the report contain complete pytest output and additional informa
 Code coverage
 -------------
 
-The dev suite can also collect coverage data for ``PypeIt`` using
+The test suite can also collect coverage data for ``PypeIt`` using
 `Coverage <https://coverage.readthedocs.io/>`__ . To do this add
 ``--coverage <coverage report file>`` to the ``pypeit_test`` command:
 
 .. code-block:: console
 
-    $ cd $PYPEIT_DEV
-    $ ./pypeit_test all --coverage coverage_report_file.txt
+    $ pypeit_test all --coverage coverage_report_file.txt
 
 The coverage report contains a file by file list of the coverage information, including missed lines. It ends with a summary of the total code coverage.
 The ``PypeIt`` unit tests are omitted.
@@ -280,14 +311,13 @@ For example:
 Performance Statistics
 ----------------------
 
-The dev suite collects performance information about how fast each test
+The test suite collects performance information about how fast each test
 runs and how much memory it uses. This can be output to a CSV file using
 the ``-c`` or ``--csv`` option.
 
 .. code-block:: console
 
-    $ cd $PYPEIT_DEV
-    $ ./pypeit_test all --csv performance.csv
+    $ pypeit_test all --csv performance.csv
 
 The output contains the duration of each test and its memory usage. For example (spaces added for clarity):
 
@@ -303,15 +333,15 @@ The output contains the duration of each test and its memory usage. For example 
 Parallel Testing
 ----------------
 
-The development suite currently takes over 12 hours to run. This can be
+The test suite currently takes over 12 hours to run. This can be
 sped up by running parallel tests:
 
 .. code-block:: console
 
-    ./pypeit_test -t 2 all
+    pypeit_test -t 2 all
 
 The number of threads that can be run depends on the amount of memory
-available. Based on testing, the memory requirements of the devsuite are:
+available. Based on testing, the memory requirements of the test suite are:
 
 +------------+--------------+
 | Number of  | Memory Usage |
@@ -335,7 +365,7 @@ available. Based on testing, the memory requirements of the devsuite are:
 For systems with more virtual CPUs than physical CPU
 cores (i.e. Hyperthreading) the number of threads should not exceed the
 number of physical cores, or else there could be a performance hit as
-threads compete for resources.  
+threads compete for resources.
 
 To keep all cpus active as long as possible ``pypeit_test`` runs the
 slowest tests first. To do this it needs the ``test_priority_list`` file
@@ -344,12 +374,12 @@ fastest. This file is re-written every time a run of the full test suite
 passes (i.e., ``pypeit_test all`` without the ``-i``, ``-s``, or ``--debug``
 options), and should be kept up to date by periodically pushing it to git.
 
-The pytest portion of the dev-suite currently cannot be run in parallel.
+The pytest portion of the test suite currently cannot be run in parallel.
 
 Headless Testing
 ----------------
 
-Some of the tests in the dev-suite will start GUI applications. To run
+Some of the tests in the test suite will start GUI applications. To run
 in a headless environment where this isn't possible, a Qt backend must still
 be installed.  By default, ``PypeIt`` installs ``pyqt6``, whose wheels bundle
 the Qt libraries; see the `installation documentation
@@ -357,47 +387,50 @@ the Qt libraries; see the `installation documentation
 
 Then set the ``QT_QPA_PLATFORM`` environment variable to
 ``offscreen``. There is a convenience file named
-``source_headless_test.sh`` that will do this. For example:
+``tools/source_headless_test.sh`` that will do this. For example:
 
 .. code-block:: console
 
-    source $PYPEIT_DEV/source_headless_test.sh
+    source $PYPEIT_TST/tools/source_headless_test.sh
 
 Running in Nautilus
 -------------------
 
-The dev-suite can be run in the `Nautilus cluster <https://docs.nationalresearchplatform.org/>`__.
-To generate the YAML for a dev-suite job, use ``gen_kube_devsuite``.  If needed,
-a specific branch of both the PypeIt repository and the PypeIt-development-suite
+The test suite can be run in the `Nautilus cluster <https://docs.nationalresearchplatform.org/>`__.
+To generate the YAML for a test-suite job, use ``gen_kube_devsuite``.  If needed,
+a specific branch of both the PypeIt repository and the PypeIt-test
 repository can be chosen using ``-p`` and ``-d`` respectively.  These default to
 ``develop`` if not specified. The YAML file can then be run using ``kubectl``.
 
+Until the cut-over, ``gen_kube_devsuite`` defaults to cloning the development
+suite.  To run ``PypeIt-test``, pass its repository URL with ``--dev_fork``.
+
 For example to run using the pypeit_branch on the PypeIt repo and the
-devsuite_branch on the PypeIt-development-suite repo:
+test_branch on the PypeIt-test repo:
 
 .. code-block:: console
 
-    $ cd $PYPEIT_DEV/nautilus
-    $ ./gen_kube_devsuite devsuite-job-name devsuite_job_file.yml -p pypeit_branch -d devsuite_branch
-    $ kubectl create -f devsuite_job_file.yml
+    $ cd $PYPEIT_TST/nautilus
+    $ ./gen_kube_devsuite test-job-name test_job_file.yml -p pypeit_branch -d test_branch --dev_fork <PypeIt-test repository URL>
+    $ kubectl create -f test_job_file.yml
 
-The results of the dev-suite are copied to Nautilus S3 under
+The results of the test suite are copied to Nautilus S3 under
 ``s3://pypeit/Reports/``. And can be retrieved using the AWS CLI as
 follows:
 
 .. code-block:: console
 
-    aws --endpoint  https://s3-west.nrp-nautilus.io s3 cp s3://pypeit/Reports/devsuite-job-name.report .
+    aws --endpoint  https://s3-west.nrp-nautilus.io s3 cp s3://pypeit/Reports/test-job-name.report .
 
 The job also uploads the performance statistics to
-``s3://pypeit/Reports/devsuite-job-name_performance.csv`` and a tarball of the
-test logs to ``s3://pypeit/Logs/devsuite-job-name.logs.tgz``.
+``s3://pypeit/Reports/test-job-name_performance.csv`` and a tarball of the
+test logs to ``s3://pypeit/Logs/test-job-name.logs.tgz``.
 
 ``rclone`` can also be used to access the Nautilus S3 storage. When
 configuring use ``https://s3-west.nrp-nautilus.io`` as the endpoint.
 
 The default job created by ``gen_kube_devsuite``  runs directly from git. However it can be changed to run
-by building a new PypeIt package and installing from that, simulating what a user would get when 
+by building a new PypeIt package and installing from that, simulating what a user would get when
 installing from PyPi. This is enabled with the ``--from_wheel`` or ``-w`` option.
 
 ``gen_kube_devsuite`` has additional code for generating coverage
@@ -406,12 +439,12 @@ information and the test priority list. If ``--coverage`` and
 
 .. code-block:: console
 
-    $ ./gen_kube_devsuite coverage-job-name coverage_job_file.yml --coverage 
+    $ ./gen_kube_devsuite coverage-job-name coverage_job_file.yml --coverage
     $ ./gen_kube_devsuite priority-job-name priority_job_file.yml --priority_list
     $ kubectl create -f coverage_job_file.yml
     $ kubectl create -f priority_job_file.yml
-    $ # Wait several hours 
-    $ export ENDPOINT=https://s3-west.nrp-nautilus.io 
+    $ # Wait several hours
+    $ export ENDPOINT=https://s3-west.nrp-nautilus.io
     $ aws --endpoint $ENDPOINT s3 cp s3://pypeit/Reports/coverage-job-name.report .
     $ aws --endpoint $ENDPOINT s3 cp s3://pypeit/Reports/priority-job-name.report .
     $ aws --endpoint $ENDPOINT s3 cp s3://pypeit/Reports/coverage-job-name.coverage.report .
@@ -427,9 +460,9 @@ To monitor a test in Nautilus as it is running, the logs can be tailed:
     $ kubectl get pods
 
     NAME                         READY    STATUS    RESTARTS
-    devsuite-job-name--1-fpjxw   1/1      RUNNING   0
+    test-job-name--1-fpjxw       1/1      RUNNING   0
 
-    $ kubectl logs -f devsuite-job-name--1-fpjxw
+    $ kubectl logs -f test-job-name--1-fpjxw
 
 Additionally they can be monitored with the `Nautilus Grafana page <https://grafana.nrp-nautilus.io/?orgId=1>`__.
 
@@ -439,14 +472,14 @@ selecting a different container. For example:
 
 .. code-block:: console
 
-    $ ./gen_kube_devsuite devsuite-python3.11-job devsuite-python3.11-job.yml --container python3.11
+    $ ./gen_kube_devsuite test-python3.11-job test-python3.11-job.yml --container python3.11
 
-Any of the standard python images in docker hub can be used. To use a different container the full 
+Any of the standard python images in docker hub can be used. To use a different container the full
 download path must be given. For example:
 
 .. code-block:: console
 
-    $ ./gen_kube_devsuite devsuite-ubuntu-job devsuite-ubuntu-job.yml --container docker.io/library/ubuntu:22.04
+    $ ./gen_kube_devsuite test-ubuntu-job test-ubuntu-job.yml --container docker.io/library/ubuntu:22.04
 
 
 Additional Options
@@ -454,20 +487,20 @@ Additional Options
 
 .. code-block:: console
 
-    $ $PYPEIT_DEV/pypeit_test -h
+    $ pypeit_test -h
     usage: pypeit_test [-h] [-o OUTPUTDIR] [-i INSTRUMENTS [INSTRUMENTS ...]]
-                   [-s SETUPS [SETUPS ...]] [--debug] [-p] [-m] [-t THREADS]
-                   [-q] [-v] [--coverage COVERAGE] [-r REPORT] [-c CSV] [-w]
-                   tests [tests ...]
+                       [-s SETUPS [SETUPS ...]] [--debug] [-p] [-m] [-t THREADS]
+                       [-q] [-v] [--coverage COVERAGE] [-r REPORT] [-c CSV] [-w]
+                       tests [tests ...]
 
     Run pypeit tests on a set of instruments. Typical call for testing pypeit when
-    developing new code is `./pypeit_test all`. Execution requires you to have a
-    PYPEIT_DEV environmental variable, pointing to the top-level directory of the
-    dev-suite repository (typically the location of this script). Raw data for
-    testing is expected to be at ${PYPEIT_DEV}/RAW_DATA. To run all tests for the
-    supported instruments, use 'all'. To only run the basic reductions, use
-    'reduce'. To only run the tests that use the results of the reductions, use
-    'afterburn''. Use 'list' to view all supported setups.
+    developing new code is `pypeit_test all`. Execution requires you to have a
+    PYPEIT_TST environmental variable, pointing to the top-level directory of the
+    PypeIt-test repository. Raw data for testing is expected to be at
+    ${PYPEIT_TST}/RAW_DATA. To run all tests for the supported instruments, use
+    'all'. To only run the basic reductions, use 'reduce'. To only run the tests
+    that use the results of the reductions, use 'afterburn''. Use 'list' to view
+    all supported setups.
 
     positional arguments:
       tests                 Which test types to run. Options are: pypeit_tests,
@@ -508,4 +541,3 @@ Additional Options
                             None)
       -w, --show_warnings   Show warnings when running unit tests and vet tests.
                             (default: False)
-

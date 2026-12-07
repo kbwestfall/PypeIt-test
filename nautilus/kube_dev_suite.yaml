@@ -12,19 +12,19 @@ spec:
           aws --endpoint http://rook-ceph-rgw-nautiluss3.rook s3 cp s3://pypeit/telluric/atm_grids/TelFit_MaunaKea_3100_26100_R20000.fits
           TelFit_MaunaKea_3100_26100_R20000.fits --force; aws --endpoint http://rook-ceph-rgw-nautiluss3.rook
           s3 cp s3://pypeit/telluric/atm_grids/TelFit_LasCampanas_3100_26100_R20000.fits
-          TelFit_LasCampanas_3100_26100_R20000.fits --force; cd /; cd PypeIt-development-suite;
+          TelFit_LasCampanas_3100_26100_R20000.fits --force; cd /; cd PypeIt-test;
           git checkout develop; mkdir CALIBS; aws --endpoint http://rook-ceph-rgw-nautiluss3.rook
           s3 cp s3://pypeit/CALIBS CALIBS/ --recursive --force; mkdir RAW_DATA; aws
           --endpoint http://rook-ceph-rgw-nautiluss3.rook s3 cp s3://pypeit/RAW_DATA
-          RAW_DATA/ --recursive --force; ./pypeit_test -q -t 6 develop -r pypeit.report
+          RAW_DATA/ --recursive --force; pypeit_test -q -t 6 develop -r pypeit.report
           -o /tmp/REDUX_OUT; aws --endpoint http://rook-ceph-rgw-nautiluss3.rook s3
           cp pypeit.report s3://pypeit/Reports/full-dev-12aug2021.report --force;
         command:
         - /bin/bash
         - -c
         env:
-        - name: PYPEIT_DEV
-          value: /tmp/PypeIt-development-suite
+        - name: PYPEIT_TST
+          value: /tmp/PypeIt-test
         - name: ENDPOINT_URL
           value: http://rook-ceph-rgw-nautiluss3.rook
         - name: S3_ENDPOINT
