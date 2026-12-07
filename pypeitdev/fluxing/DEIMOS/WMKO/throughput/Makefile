@@ -1,2 +1,0 @@
-tar:
-	make_tarball

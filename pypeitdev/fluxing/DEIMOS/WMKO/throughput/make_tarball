@@ -1,6 +1,0 @@
-#!/bin/csh -f
-chdir ../
-set tarfile = throughput.`timestamp`.tar.gz
-set tarfile = `echo $tarfile | /usr/bin/tr : _`
-gtar cvzf $tarfile throughput
-exit

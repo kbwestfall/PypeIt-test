@@ -5,10 +5,6 @@
 *.fits
 *.fits.gz
 *.png
-!pypeitdev/wavelengths/template_files/*/*/*.fits
-!pypeitdev/wavelengths/template_files/*/*/*.png
-pypeitdev/int_ids/INT_20201218/*
-pypeitdev/shane_hamspec/Cooke_data/*
 *.json
 *.yaml
 *.obslog
@@ -29,7 +25,6 @@ Cooked
 CALIBS
 *.pckl
 *.pyc
-dev_algorithms/data
 NIRES_MASTERS
 Telluric
 DEIMOS_QL_TST
@@ -39,7 +34,6 @@ QL_CALIB/
 nautilus/yaml_files/*.yaml
 nautilus/*.yaml
 nautilus/Reports/*.report
-dev_algorithms/jwst/ar_2023/*.fits
 
 # Annyoing bits and pieces
 *.obslog
