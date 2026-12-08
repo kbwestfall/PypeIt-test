@@ -208,13 +208,49 @@ def test_validate_parses_input_files(tmp_path):
         tmp_path / 'good', text, files={'a.pypeit': 'x', 'a.flux': _flux_file_text()}
     ))
     good.steps = good.steps[1:]   # only the flux file; the .pypeit text is not a real file
-    assert config.validate([good]) == [], 'A readable .flux file should pass'
+    assert config.validate([good]) == ([], []), 'A readable .flux file should pass'
 
     bad = config.load_dataset(_make_dataset(
         tmp_path / 'bad', text, files={'a.pypeit': 'x', 'a.flux': 'nonsense\n'}
     ))
     bad.steps = bad.steps[1:]
-    _assert_error(config.validate([bad]), 'a.flux', 'PypeIt could not read it')
+    errors, _ = config.validate([bad])
+    _assert_error(errors, 'a.flux', 'PypeIt could not read it')
+
+
+class _WarningParser:
+    """
+    Stands in for a PypeIt input-file class whose reader logs a warning.
+    """
+
+    @staticmethod
+    def from_file(path):
+        config.log.warning('old format')
+
+
+def test_validate_collects_warnings(tmp_path, monkeypatch, capsys):
+    root = tmp_path / 'datasets'
+    toml_file = _make_dataset(root, _header())
+    dataset = config.load_dataset(toml_file)
+    input_file = toml_file.parent / 'a.flux'
+    monkeypatch.setattr(dataset, 'input_files', lambda: [(input_file, _WarningParser)])
+    n_handlers = len(config.log.handlers)
+
+    errors, warnings = config.validate([dataset])
+
+    assert errors == [], 'A warning is not an error'
+    assert warnings == [f'{input_file}: old format'], 'The warning should be kept, with its file'
+    assert len(config.log.handlers) == n_handlers, 'The collecting handler should be removed'
+    assert 'old format' not in capsys.readouterr().err, 'The warning should not be printed'
+
+    monkeypatch.setattr(paths, 'datasets_dir', lambda: root)
+    monkeypatch.setattr(config, 'validate', lambda datasets: ([], ['f.pypeit: old format']))
+    assert runner.run_validation() == 0, 'Warnings should not fail validation'
+    out = capsys.readouterr().out
+    assert '1 warning(s)' in out and 'use -v' in out, 'Warnings should be counted'
+    runner.run_validation(verbose=True)
+    assert 'WARNING: f.pypeit: old format' in capsys.readouterr().out, \
+        'With verbose, each warning should be listed'
 
 
 def test_run_validation(tmp_path, monkeypatch, capsys):

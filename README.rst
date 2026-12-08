@@ -137,7 +137,7 @@ ql            Runs the Quick Look tests.
 vet           Runs the pytest tests that verify the results from earlier PypeIt tests.
 all           Runs all of the above, in the order listed above; later test types depend on the results of earlier ones.
 list          This does not run any tests, instead it lists all of the supported instruments and setups. (See below).
-validate      This does not run any tests, instead it checks every ``tests/datasets/<instrument>/<setup>/dataset.toml`` and parses the input files it names. It needs no raw data, and exits with status 1 if it finds any problem.
+validate      This does not run any tests, instead it checks every ``tests/datasets/<instrument>/<setup>/dataset.toml`` and parses the input files it names. It needs no raw data, and exits with status 1 if it finds any problem. Warnings PypeIt logs while reading the files are counted; ``-v`` lists them.
 ============= ==============================================================================================================
 
 ``pypeit_test`` exits with status 0 only if every requested test passed.

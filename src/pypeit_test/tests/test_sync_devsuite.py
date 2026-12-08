@@ -73,9 +73,25 @@ def repo(fake_test_root):
     _git(repo, 'rm', '-q', 'pypeit_test')
     (repo / 'README.rst').write_text('PypeIt-test README\n')
     (repo / 'pyproject.toml').write_text('[project]\nname = "pypeit-test"\n')
+    (repo / 'src' / 'pypeit_test' / '__init__.py').write_text('')
+    (repo / 'src' / 'pypeit_test' / 'convert.py').write_text(FAKE_CONVERTER)
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-q', '-m', 'package')
     return repo
+
+
+# A stand-in for the registry converter: it writes one dataset.toml under PYPEIT_TST, and
+# fails if FAKE_CONVERTER_FAIL is set.
+FAKE_CONVERTER = '''
+import os
+from pathlib import Path
+import sys
+toml_file = Path(os.environ['PYPEIT_TST']) / 'tests' / 'datasets' / 'inst' / 'su' / 'dataset.toml'
+toml_file.parent.mkdir(parents=True, exist_ok=True)
+toml_file.write_text('generated\\n')
+print('fake converter ran')
+sys.exit(1 if 'FAKE_CONVERTER_FAIL' in os.environ else 0)
+'''
 
 
 def _commit_upstream(repo, changes):
@@ -152,6 +168,36 @@ def test_clean_merge_left_uncommitted(repo, fake_test_root):
     edited = (repo / 'tests' / 'input_files' / 'pypeit' / 'kast_a.pypeit').read_text()
     assert 'upstream input edit' in edited, \
         'An edit to a moved input file should be applied at its new path'
+    assert 'fake converter ran' in result.stdout, 'The sync should run the converter'
+    assert 'tests/datasets/inst/su/dataset.toml' in _index(repo), \
+        'What the converter writes should be staged as part of the merge'
+
+
+def test_converter_failure_is_reported(repo, fake_test_root, monkeypatch):
+    _commit_upstream(repo, lambda checkout: _append(checkout / 'pypeit_files' / 'kast_a.pypeit',
+                                                    'upstream input edit'))
+    monkeypatch.setenv('FAKE_CONVERTER_FAIL', '1')
+
+    result = _sync(repo, fake_test_root)
+
+    assert result.returncode == 1, \
+        f'A converter failure leaves work to do, so the status should be 1:\n{result.stdout}'
+    assert 'the converter reported problems' in result.stdout, 'The failure should be named'
+
+
+def test_converter_skipped_on_harness_conflict(repo, fake_test_root):
+    # The same line of the runner is changed on both sides, so it conflicts.
+    _append(repo / 'src' / 'pypeit_test' / 'runner.py', 'local runner edit')
+    _git(repo, 'commit', '-q', '-a', '-m', 'local runner edit')
+    _commit_upstream(repo, lambda checkout: _append(checkout / 'test_scripts' / 'test_main.py',
+                                                    'upstream runner edit'))
+
+    result = _sync(repo, fake_test_root)
+
+    assert result.returncode == 1, f'The conflict leaves work to do:\n{result.stdout}'
+    assert 'Registry converter not run' in result.stdout and 'runner.py' in result.stdout, \
+        f'The converter should be skipped, naming the conflict:\n{result.stdout}'
+    assert not (repo / 'tests' / 'datasets').exists(), 'The converter should not have run'
 
 
 def test_clean_merge_of_rewritten_file_listed(repo, fake_test_root):

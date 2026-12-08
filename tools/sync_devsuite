@@ -14,7 +14,11 @@ does the routine part of each merge:
    - ``pyproject.toml`` keeps this repository's version, because the dev suite's file
      packages ``pypeitdev`` and has nothing to do with the test harness;
 
-3. lists what is left for a person, each with a hint on how to handle it: the
+3. runs the registry converter (``python -m pypeit_test.convert``), which moves new
+   input files of registered datasets into their dataset directories and regenerates
+   the ``dataset.toml`` files from the merged registry, and stages the results; the
+   converter is skipped while a module in ``src/pypeit_test/`` still has conflicts;
+4. lists what is left for a person, each with a hint on how to handle it: the
    remaining conflicts; any files at the dev suite's old testing paths; and any of the
    files ``PypeIt-test`` rewrote (``README.rst``, ``AGENTS.md``, ``.gitignore``) that
    upstream changed and git merged without a conflict, whose merged text may not suit
@@ -72,8 +76,12 @@ def _old_testing_paths():
         'fluxing_files/': 'flux', 'sensfunc_files/': 'sensfunc', 'tellfit_files/': 'tellfit',
         'flexure_files/': 'flexure'
     }
+    # The converter has already moved the files of registered datasets, so a file left
+    # here belongs to none.
     hints = {
-        old: f'move it to tests/input_files/{kind}/ (from Phase 3, run the converter)'
+        old: f'belongs to no registered dataset: register the dataset (then run python -m '
+             f'pypeit_test.convert), or git mv it to tests/input_files/{kind}/ if only a '
+             'test reads it'
         for old, kind in input_kinds.items()
     }
     hints.update({
@@ -176,6 +184,47 @@ def _unmerged():
     return sorted(set(_lines(_git('diff', '--name-only', '--diff-filter=U').stdout)))
 
 
+def _run_converter(top, conflicts):
+    """
+    Run the registry converter on the checkout, and stage what it changes.
+
+    The converter imports the harness, so it is not run while a module in
+    ``src/pypeit_test/`` has conflicts.  It runs from this checkout's ``src``, whatever
+    copy of ``pypeit_test`` is installed, and only if the checkout has one.
+
+    Parameters
+    ----------
+    top : pathlib.Path
+        The top of the checkout.
+    conflicts : list of str
+        The paths with unresolved conflicts.
+
+    Returns
+    -------
+    tuple
+        ``(status, output)``: ``status`` is ``'ok'``, ``'failed'`` (the converter
+        reported problems), ``'skipped'`` (conflicts in the harness), or ``'absent'``
+        (no converter in this checkout); ``output`` is the converter's output, or the
+        reason it was skipped.
+    """
+    if not (top / 'src' / 'pypeit_test' / 'convert.py').is_file():
+        return 'absent', ''
+    blocking = [path for path in conflicts if path.startswith('src/pypeit_test/')]
+    if len(blocking) > 0:
+        return 'skipped', ('the converter imports the harness, which has conflicts in '
+                           + ', '.join(blocking) + '; resolve them, then run python -m '
+                           'pypeit_test.convert and git add tests/datasets')
+    python_path = os.pathsep.join(
+        [str(top / 'src')] + ([os.environ['PYTHONPATH']] if 'PYTHONPATH' in os.environ else [])
+    )
+    env = dict(os.environ, PYPEIT_TST=str(top), PYTHONPATH=python_path)
+    result = subprocess.run(
+        [sys.executable, '-m', 'pypeit_test.convert'], capture_output=True, text=True, env=env
+    )
+    _git('add', '-A', '--', 'tests/datasets')
+    return ('ok' if result.returncode == 0 else 'failed'), result.stdout + result.stderr
+
+
 def _relocated_new_files():
     """
     Return the new upstream files that git placed in a renamed directory.
@@ -241,7 +290,8 @@ def main(argv=None):
     int
         0 if the merge is ready to commit (or there was nothing to merge), 1 if
         conflicts, files at old paths, or cleanly merged rewritten files remain to be
-        handled or reviewed, and 2 if the merge could not start.
+        handled or reviewed, or the converter failed or was skipped, and 2 if the merge
+        could not start.
     """
     args = parse_args(argv)
 
@@ -307,6 +357,10 @@ def main(argv=None):
     if len(placed) > 0:
         _git('add', '--', *placed)
 
+    # The converter: move new input files into their datasets, and regenerate the
+    # dataset.toml files from the merged registry.
+    converter, converter_output = _run_converter(top, _unmerged())
+
     # What is left for a person.
     old_paths = _old_testing_paths()
     rewritten = _rewritten_files()
@@ -334,6 +388,15 @@ def main(argv=None):
               'input directories:')
         for path in placed:
             print(f'    {path}')
+    if converter in ['ok', 'failed']:
+        print('\nRegistry converter (python -m pypeit_test.convert):')
+        for line in converter_output.splitlines():
+            print(f'    {line}')
+    if converter == 'failed':
+        print('    -> the converter reported problems (above); fix them, run it again, and '
+              'git add tests/datasets')
+    elif converter == 'skipped':
+        print(f'\nRegistry converter not run: {converter_output}')
 
     if len(conflicts) > 0:
         print(f'\n{len(conflicts)} conflict(s) to resolve by hand:')
@@ -361,7 +424,10 @@ def main(argv=None):
                   f'-- {path}) suits PypeIt-test; edit it or restore ours '
                   f'(git checkout HEAD -- {path}) if not')
 
-    if len(conflicts) > 0 or len(at_old_paths) > 0 or len(merged_rewritten) > 0:
+    if (
+        len(conflicts) > 0 or len(at_old_paths) > 0 or len(merged_rewritten) > 0
+        or converter in ['failed', 'skipped']
+    ):
         print('\nOnce these are handled, review the merge and commit it with the current '
               'phase prefix, e.g.\n    git commit -m "Phase N: merge devsuite/develop"')
         return 1

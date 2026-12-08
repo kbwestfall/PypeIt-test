@@ -813,13 +813,30 @@ def load_datasets(root=None):
     return datasets, errors
 
 
+class _WarningCollector(logging.Handler):
+    """
+    Logging handler that keeps the messages of the warnings it receives.
+    """
+
+    def __init__(self):
+        super().__init__(level=logging.WARNING)
+        self.messages = []
+
+    def emit(self, record):
+        """
+        Keep the record's message.
+        """
+        self.messages.append(record.getMessage())
+
+
 def validate(datasets):
     """
     Parse every input file of the datasets with PypeIt's input-file classes.
 
     The structure of each ``dataset.toml``, including that its input files exist,
     is checked when it is loaded; this adds the check that PypeIt can read them.
-    PypeIt's log messages are suppressed, except warnings and errors.
+    PypeIt's log output is suppressed while the files are read; its warnings are
+    collected and returned instead.
 
     Parameters
     ----------
@@ -828,19 +845,28 @@ def validate(datasets):
 
     Returns
     -------
-    list of str
+    errors : list of str
         The problems found, one per file PypeIt could not read.
+    warnings : list of str
+        The warnings PypeIt logged while reading the files, each prefixed by the
+        file's path; e.g. about deprecated formats.
     """
     errors = []
+    warnings = []
     level = log.sh.level
-    log.sh.setLevel(logging.WARNING)
+    log.sh.setLevel(logging.CRITICAL)
+    collector = _WarningCollector()
+    log.addHandler(collector)
     try:
         for dataset in datasets:
             for path, parser in dataset.input_files():
+                collector.messages.clear()
                 try:
                     parser.from_file(str(path))
                 except Exception as e:
                     errors.append(f'{path}: PypeIt could not read it: {e}')
+                warnings += [f'{path}: {message}' for message in collector.messages]
     finally:
+        log.removeHandler(collector)
         log.sh.setLevel(level)
-    return errors
+    return errors, warnings

@@ -774,7 +774,7 @@ def show_setup_list():
                                   subsequent_indent="    ", break_long_words=False):
             print(line)
 
-def run_validation():
+def run_validation(verbose=False):
     """
     Load and validate every dataset's ``dataset.toml``, and print the problems found.
 
@@ -782,15 +782,26 @@ def run_validation():
     PypeIt's input-file classes; see :mod:`pypeit_test.config`.  No raw data is
     needed.
 
+    Parameters
+    ----------
+    verbose : bool, optional
+        List each warning PypeIt logged while reading the input files, instead of only
+        counting them.
+
     Returns
     -------
     int
         0 if every dataset is valid, and 1 if there are problems or no datasets.
+        Warnings don't affect it.
     """
     datasets, errors = config.load_datasets()
-    errors += config.validate(datasets)
+    parse_errors, warnings = config.validate(datasets)
+    errors += parse_errors
     for error in errors:
         print(error)
+    if verbose:
+        for warning in warnings:
+            print(f'WARNING: {warning}')
     n_files = sum(len(dataset.input_files()) for dataset in datasets)
     if len(datasets) == 0 and len(errors) == 0:
         print(f'No datasets found in {paths.datasets_dir()}')
@@ -799,6 +810,11 @@ def run_validation():
         f'Validated {len(datasets)} dataset(s) and {n_files} input file(s): '
         f'{len(errors)} problem(s) found.'
     )
+    if len(warnings) > 0:
+        print(
+            f'PypeIt logged {len(warnings)} warning(s) while reading the input files'
+            + ('.' if verbose else '; use -v to list them.')
+        )
     return 0 if len(errors) == 0 else 1
 
 
@@ -854,7 +870,7 @@ def main():
         return 0
 
     if 'validate' in pargs.tests:
-        return run_validation()
+        return run_validation(verbose=pargs.verbose)
 
     if pargs.threads <=0:
         raise ValueError("Number of threads must be >= 1")
