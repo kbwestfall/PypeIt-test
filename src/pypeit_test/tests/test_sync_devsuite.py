@@ -6,7 +6,6 @@ the development-only material, moving the testing files, rewriting the top-level
 files), and makes scripted changes on an "upstream" branch that forks before the
 restructure.  The script then merges that branch.
 """
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -18,12 +17,8 @@ def _git(repo, *args):
     """
     Run a git command in ``repo`` and return its standard output.
     """
-    env = dict(
-        os.environ, GIT_AUTHOR_NAME='Test', GIT_AUTHOR_EMAIL='test@example.com',
-        GIT_COMMITTER_NAME='Test', GIT_COMMITTER_EMAIL='test@example.com'
-    )
     return subprocess.run(
-        ['git', *args], cwd=repo, env=env, capture_output=True, text=True, check=True
+        ['git', *args], cwd=repo, capture_output=True, text=True, check=True
     ).stdout
 
 
@@ -50,6 +45,12 @@ def repo(fake_test_root):
     repo = fake_test_root / 'repo'
     repo.mkdir()
     _git(repo, 'init', '-q', '-b', 'develop')
+    # Set an identity in the repository itself, so that both these helpers and the script
+    # under test can commit and merge where git has no global identity (e.g. in CI).
+    # Commit signing is turned off in case the developer's global configuration enables it.
+    _git(repo, 'config', 'user.name', 'Test')
+    _git(repo, 'config', 'user.email', 'test@example.com')
+    _git(repo, 'config', 'commit.gpgsign', 'false')
     for name in [
         'pypeit_files/kast_a.pypeit', 'test_scripts/test_main.py', 'unit_tests/test_x.py',
         'pypeitdev/mod.py', 'claude_prompts/plan.md', 'pypeit_test', 'README.rst',
