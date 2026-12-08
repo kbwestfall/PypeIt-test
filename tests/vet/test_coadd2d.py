@@ -151,10 +151,7 @@ def test_spat_spec_fract(redux_out):
     # I changed it to the below instead, mimicking how the top-level directory
     # is defined in the unit tests.  We may want to define a `redux_in` or
     # `dev_root` fixture for this.
-    coadd2dfname = (
-        paths.input_file_dir('coadd2d').absolute()
-        / 'gemini_gmos_gs_ham_b600_mos.coadd2d'
-    )
+    coadd2dfname = paths.input_file('coadd2d', 'gemini_gmos_gs_ham_b600_mos.coadd2d').absolute()
     coadd_dir = _redux_out / 'Science_coadd'
     sci_dir = _redux_out / 'Science'
 

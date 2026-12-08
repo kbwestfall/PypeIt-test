@@ -5,6 +5,7 @@ Every path the harness and the tests need is derived here from the top-level
 directory of the test-suite checkout, so the layout of the repository is defined
 in one place.
 """
+import glob
 import os
 from pathlib import Path
 
@@ -111,6 +112,41 @@ def input_file_dir(kind):
         The directory, ``tests/input_files/<kind>``.
     """
     return tests_dir() / 'input_files' / kind
+
+
+def input_file(kind, name):
+    """
+    Return the path to an input file, wherever it is during the move to dataset
+    directories.
+
+    The input files of registered datasets are in their dataset's directory.  The
+    others are still in ``tests/input_files/<kind>/``, until datasets are added for
+    them.  This is for the tests that read input files by name; it goes away once
+    those tests are migrated into the dataset directories.
+
+    Parameters
+    ----------
+    kind : str
+        The kind of input file, as for :func:`input_file_dir`.
+    name : str
+        The file name.
+
+    Returns
+    -------
+    pathlib.Path
+        The file in its dataset's directory if it is there; otherwise
+        ``tests/input_files/<kind>/<name>``, whether or not that exists, so that
+        callers that check for the file behave as before.
+
+    Raises
+    ------
+    ValueError
+        Raised if more than one dataset directory has a file of this name.
+    """
+    matches = sorted(datasets_dir().glob(f'*/*/{glob.escape(name)}'))
+    if len(matches) > 1:
+        raise ValueError(f'More than one dataset has an input file named {name}: {matches}')
+    return input_file_dir(kind) / name if len(matches) == 0 else matches[0]
 
 
 def priority_list_file():

@@ -566,7 +566,7 @@ def test_setup_keck_nires_comb():
     datasets = ['ABpat_wstandard', 'ABC_nostandard', 'ABBA_nostandard']
     for dset in datasets:
         files = sorted(list((data_root / dset).glob('*fits*')))
-        correct_pypeit_file = paths.input_file_dir('pypeit') / f'keck_nires_{dset.lower()}.pypeit'
+        correct_pypeit_file = paths.input_file('pypeit', f'keck_nires_{dset.lower()}.pypeit')
 
         # run setup on raw files
         ps = pypeitsetup.PypeItSetup(files, spectrograph_name='keck_nires')

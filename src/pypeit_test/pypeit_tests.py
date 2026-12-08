@@ -491,7 +491,7 @@ class PypeItSensFuncTest(PypeItTest):
         self.sens_file = sens_file
 
         if self.sens_file is not None:
-            self.sens_file = paths.input_file_dir('sensfunc') / self.sens_file
+            self.sens_file = paths.dataset_dir(self.setup.instr, self.setup.name) / self.sens_file
 
     def run(self):
 
@@ -535,7 +535,7 @@ class PypeItFluxTest(PypeItTest):
     def __init__(self, setup, pargs):
         super().__init__(setup, pargs, "pypeit_flux", "test_flux")
 
-        self.flux_file = paths.input_file_dir('flux') / f'{self.setup.instr}_{self.setup.name.lower()}.flux'
+        self.flux_file = paths.dataset_dir(self.setup.instr, self.setup.name) / f'{self.setup.instr}_{self.setup.name.lower()}.flux'
 
     def build_command_line(self):
         return ['pypeit_flux_calib', str(self.flux_file)]
@@ -551,7 +551,7 @@ class PypeItFlexureTest(PypeItTest):
     def __init__(self, setup, pargs):
         super().__init__(setup, pargs, "pypeit_multislit_flexure", "test_flexure")
 
-        self.flexure_file = paths.input_file_dir('flexure') / f'{self.setup.instr}_{self.setup.name.lower()}.flex'
+        self.flexure_file = paths.dataset_dir(self.setup.instr, self.setup.name) / f'{self.setup.instr}_{self.setup.name.lower()}.flex'
 
     def build_command_line(self):
         return ['pypeit_multislit_flexure', str(self.flexure_file), 'testing_']
@@ -567,7 +567,7 @@ class PypeItCoadd1DTest(PypeItTest):
     def __init__(self, setup, pargs):
         super().__init__(setup, pargs, "pypeit_coadd_1dspec", "test_1dcoadd")
 
-        self.coadd_file = paths.input_file_dir('coadd1d') / f'{self.setup.instr}_{self.setup.name.lower()}.coadd1d'
+        self.coadd_file = paths.dataset_dir(self.setup.instr, self.setup.name) / f'{self.setup.instr}_{self.setup.name.lower()}.coadd1d'
 
     def build_command_line(self):
 
@@ -745,7 +745,7 @@ class PypeItTelluricTest(PypeItTest):
         super().__init__(setup, pargs, "pypeit_tellfit", 'test_tellfit')
         self.coadd_file = coadd_file
 
-        self.tell_file = paths.input_file_dir('tellfit') / f'{self.setup.instr}_{self.setup.name.lower()}.tell' if tell_file else None
+        self.tell_file = paths.dataset_dir(self.setup.instr, self.setup.name) / f'{self.setup.instr}_{self.setup.name.lower()}.tell' if tell_file else None
 
     def build_command_line(self):
         command_line = ['pypeit_tellfit', str(self.setup.rdxdir / self.coadd_file)]
@@ -900,7 +900,7 @@ def pypeit_file_name(instr, setup, std=False):
 
 
 def template_pypeit_file(instr, setup, std=False):
-    return paths.input_file_dir('pypeit') / pypeit_file_name(instr, setup, std=std)
+    return paths.dataset_dir(instr, setup) / pypeit_file_name(instr, setup, std=std)
 
 
 def coadd2d_file_name(instr, setup):
@@ -908,7 +908,7 @@ def coadd2d_file_name(instr, setup):
 
 
 def template_coadd2d_file(instr, setup):
-    return paths.input_file_dir('coadd2d') / coadd2d_file_name(instr, setup)
+    return paths.dataset_dir(instr, setup) / coadd2d_file_name(instr, setup)
 
 
 def fix_pypeit_file_directory(pyp_file:Path, raw_data:Path, 

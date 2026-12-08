@@ -93,7 +93,7 @@ def test_coadd_datacube(redux_out):
     # Using the 1D spectrum, generate a sensitivity function to flux the datacube
     # Prepare the output filename
     outfile_sens = output1d_filename.replace('.fits', '_sens.fits')
-    input_senspar = os.path.join(paths.input_file_dir('sensfunc'), 'keck_kcwi_small_bh2_4200.sens')
+    input_senspar = str(paths.input_file('sensfunc', 'keck_kcwi_small_bh2_4200.sens'))
     pargs = SensFunc.parse_args(["-o", outfile_sens, "-s", input_senspar, cube_dirc+"spec1d_"+output1d_filename])
     SensFunc.main(pargs)
     # Check the files exist

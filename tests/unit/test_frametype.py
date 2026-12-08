@@ -30,8 +30,8 @@ def test_deimos():
     for setup in setups:
  
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = os.path.join(paths.input_file_dir('pypeit'), 'keck_deimos_{0}.pypeit'.format(
-                                        os.path.split(setup)[1].lower()))
+        by_hand_pypeit = str(paths.input_file('pypeit', 'keck_deimos_{0}.pypeit'.format(
+                                        os.path.split(setup)[1].lower())))
 
         if not os.path.isfile(by_hand_pypeit):
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -84,8 +84,8 @@ def test_mosfire():
     for setup in setups:
 
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = os.path.join(paths.input_file_dir('pypeit'), 'keck_mosfire_{0}.pypeit'.format(
-                                          os.path.split(setup)[1].lower()))
+        by_hand_pypeit = str(paths.input_file('pypeit', 'keck_mosfire_{0}.pypeit'.format(
+                                          os.path.split(setup)[1].lower())))
 
         if not os.path.isfile(by_hand_pypeit):
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -139,7 +139,7 @@ def test_nires():
     for setup in setups:
  
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_nires_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file('pypeit', f'keck_nires_{setup.name.lower()}.pypeit')
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -198,7 +198,7 @@ def test_lris_red():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_lris_red_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file('pypeit', f'keck_lris_red_{setup.name.lower()}.pypeit')
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -254,7 +254,7 @@ def test_lris_red_orig():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_lris_red_orig_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file('pypeit', f'keck_lris_red_orig_{setup.name.lower()}.pypeit')
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -311,7 +311,7 @@ def test_lris_red_mark4():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_lris_red_mark4_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file('pypeit', f'keck_lris_red_mark4_{setup.name.lower()}.pypeit')
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -368,7 +368,7 @@ def test_lris_blue():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_lris_blue_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file('pypeit', f'keck_lris_blue_{setup.name.lower()}.pypeit')
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -424,7 +424,7 @@ def test_lris_blue_orig():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_lris_blue_orig_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file('pypeit', f'keck_lris_blue_orig_{setup.name.lower()}.pypeit')
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -488,7 +488,7 @@ def test_hires():
     # Iterate through the setups
     for setup in setups:
         # Find the relevant pypeit file constructed by hand.
-        by_hand_pypeit = paths.input_file_dir('pypeit') / f'keck_hires_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file('pypeit', f'keck_hires_{setup.name.lower()}.pypeit')
 
         if not by_hand_pypeit.exists():
             # It doesn't exist, so assume there is no by-hand pypeit
@@ -546,8 +546,7 @@ def test_shane_hamspec():
         setup = dev_root / 'RAW_DATA' / 'shane_hamspec' / setup_name
         assert setup.exists(), f'Raw data directory does not exist: {setup}'
 
-        by_hand_pypeit = paths.input_file_dir('pypeit') \
-            / f'shane_hamspec_{setup.name.lower()}.pypeit'
+        by_hand_pypeit = paths.input_file('pypeit', f'shane_hamspec_{setup.name.lower()}.pypeit')
         assert by_hand_pypeit.exists(), \
             f'By-hand pypeit file does not exist: {by_hand_pypeit}'
 

@@ -163,7 +163,7 @@ def test_lris_red_multi_run():
 
 
 def test_lris_blue_pypeit_overwrite():
-    f = paths.input_file_dir('pypeit') / 'keck_lris_blue_long_400_3400_d560.pypeit'
+    f = paths.input_file('pypeit', 'keck_lris_blue_long_400_3400_d560.pypeit')
     assert f.is_file(), 'Could not find pypeit file.'
         
     pypeitFile = inputfiles.PypeItFile.from_file(f)
