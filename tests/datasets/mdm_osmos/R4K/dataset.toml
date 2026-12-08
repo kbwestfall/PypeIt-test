@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "mdm_osmos"
+setup = "R4K"
+
+[[reduce]]
+pypeit_file = "mdm_osmos_r4k.pypeit"

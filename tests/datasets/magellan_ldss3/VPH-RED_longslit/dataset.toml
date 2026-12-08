@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "magellan_ldss3"
+setup = "VPH-RED_longslit"
+
+[[reduce]]
+pypeit_file = "magellan_ldss3_vph-red_longslit.pypeit"

@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "gemini_gmos"
+setup = "GN_E2V_MULTI_R400_600"
+
+[[reduce]]
+pypeit_file = "gemini_gmos_gn_e2v_multi_r400_600.pypeit"

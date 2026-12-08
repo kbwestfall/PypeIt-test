@@ -1,0 +1,10 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "soar_goodman_blue"
+setup = "M1"
+
+[[reduce]]
+pypeit_file = "soar_goodman_blue_m1.pypeit"
+
+[[coadd2d]]
+file = "soar_goodman_blue_m1.coadd2d"

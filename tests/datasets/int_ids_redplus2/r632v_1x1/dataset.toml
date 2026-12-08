@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "int_ids_redplus2"
+setup = "r632v_1x1"
+
+[[reduce]]
+pypeit_file = "int_ids_redplus2_r632v_1x1.pypeit"

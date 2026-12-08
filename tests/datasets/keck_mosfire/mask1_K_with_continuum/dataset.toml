@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_mosfire"
+setup = "mask1_K_with_continuum"
+
+[[reduce]]
+pypeit_file = "keck_mosfire_mask1_k_with_continuum.pypeit"

@@ -1,0 +1,11 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "gemini_gmos"
+setup = "GS_HAM_R400_795_SENS"
+
+[[reduce]]
+pypeit_file = "gemini_gmos_gs_ham_r400_795_sens.pypeit"
+
+[[sensfunc]]
+std_file = "Science/spec1d_*LTT3218*.fits"
+sens_file = "gemini_gmos_gs_ham_r400_795_sens.sens"

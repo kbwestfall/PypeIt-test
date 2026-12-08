@@ -1,0 +1,51 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "shane_kast_blue"
+setup = "600_4310_d55"
+
+[[pypeit_setup]]
+
+[[calib_step_by_step]]
+files = ["b24.fits.gz"]
+detectors = ["1"]
+
+[[reduce]]
+
+[[step_by_step]]
+files = ["b24.fits.gz", "b27.fits.gz"]
+detectors = ["1"]
+
+[[sensfunc]]
+std_file = "Science/spec1d_*b24-Feige66*.fits"
+
+[[flux_setup]]
+
+[[flux]]
+file = "shane_kast_blue_600_4310_d55.flux"
+
+[[coadd1d]]
+file = "shane_kast_blue_600_4310_d55.coadd1d"
+
+[[ql]]
+name = "std"
+files = ["b1.fits.gz", "b10.fits.gz", "b27.fits.gz"]
+
+[[ql]]
+name = "cooked"
+files = ["b1.fits.gz", "b10.fits.gz", "b27.fits.gz"]
+options = { "--setup_calib_dir" = "{calib_dir}" }
+
+[[ql]]
+name = "match"
+files = ["b1.fits.gz", "b10.fits.gz", "b27.fits.gz"]
+options = { "--parent_calib_dir" = "{archive_calib_dir}" }
+
+[[ql]]
+name = "multi"
+files = ["b1.fits.gz", "b10.fits.gz", "b27.fits.gz", "b28.fits.gz"]
+options = { "--setup_calib_dir" = "{calib_dir}" }
+
+[[ql]]
+name = "boxcar"
+files = ["b1.fits.gz", "b10.fits.gz", "b27.fits.gz"]
+options = { "--setup_calib_dir" = "{calib_dir}", "--boxcar_radius" = 2.0 }

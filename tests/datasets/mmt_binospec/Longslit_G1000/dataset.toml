@@ -1,0 +1,9 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "mmt_binospec"
+setup = "Longslit_G1000"
+
+[[reduce]]
+pypeit_file = "mmt_binospec_longslit_g1000.pypeit"
+
+[[ncpu]]

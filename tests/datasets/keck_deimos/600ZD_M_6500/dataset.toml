@@ -1,0 +1,24 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_deimos"
+setup = "600ZD_M_6500"
+
+[[reduce]]
+pypeit_file = "keck_deimos_600zd_m_6500.pypeit"
+calib_only = true
+
+[[reduce]]
+pypeit_file = "keck_deimos_600zd_m_6500.pypeit"
+
+[[flux]]
+file = "keck_deimos_600zd_m_6500.flux"
+
+[[ql]]
+name = "maskID"
+files = ["d1010_0056.fits.gz"]
+options = { "--maskID" = 958454, "--setup_calib_dir" = "{calib_dir}" }
+
+[[ql]]
+name = "slitspatnum"
+files = ["d1010_0056.fits.gz"]
+options = { "--slitspatnum" = "MSC02:368,MSC02:452", "--setup_calib_dir" = "{calib_dir}" }

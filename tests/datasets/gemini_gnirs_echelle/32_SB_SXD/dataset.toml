@@ -1,0 +1,26 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "gemini_gnirs_echelle"
+setup = "32_SB_SXD"
+
+[[reduce]]
+pypeit_file = "gemini_gnirs_echelle_32_sb_sxd.pypeit"
+
+[[sensfunc]]
+std_file = "Science/spec1d_*S0206-HIP62745*.fits"
+sens_file = "gemini_gnirs_echelle_32_sb_sxd.sens"
+
+[[flux_setup]]
+
+[[flux]]
+file = "gemini_gnirs_echelle_32_sb_sxd.flux"
+
+[[coadd1d]]
+file = "gemini_gnirs_echelle_32_sb_sxd.coadd1d"
+
+[[coadd2d]]
+file = "gemini_gnirs_echelle_32_sb_sxd.coadd2d"
+
+[[tellfit]]
+coadd_file = "pisco_coadd.fits"
+file = "gemini_gnirs_echelle_32_sb_sxd.tell"

@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "lbt_luci"
+setup = "luci2_G210K"
+
+[[reduce]]
+pypeit_file = "lbt_luci_luci2_g210k.pypeit"

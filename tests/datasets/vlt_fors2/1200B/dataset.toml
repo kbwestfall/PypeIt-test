@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "vlt_fors2"
+setup = "1200B"
+
+[[reduce]]
+pypeit_file = "vlt_fors2_1200b.pypeit"

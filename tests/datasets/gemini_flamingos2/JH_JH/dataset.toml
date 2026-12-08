@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "gemini_flamingos2"
+setup = "JH_JH"
+
+[[reduce]]
+pypeit_file = "gemini_flamingos2_jh_jh.pypeit"

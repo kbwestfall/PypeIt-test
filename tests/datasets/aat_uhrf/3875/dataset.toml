@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "aat_uhrf"
+setup = "3875"
+
+[[reduce]]
+pypeit_file = "aat_uhrf_3875.pypeit"

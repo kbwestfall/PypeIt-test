@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_mosfire"
+setup = "longslit_3x0.7_H"
+
+[[reduce]]
+pypeit_file = "keck_mosfire_longslit_3x0.7_h.pypeit"

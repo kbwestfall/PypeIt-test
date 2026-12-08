@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "gtc_osiris"
+setup = "R2500V"
+
+[[reduce]]
+pypeit_file = "gtc_osiris_r2500v.pypeit"

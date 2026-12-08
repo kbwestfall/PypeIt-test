@@ -1,0 +1,10 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "vlt_xshooter"
+setup = "VIS_manual"
+
+[[reduce]]
+pypeit_file = "vlt_xshooter_vis_manual.pypeit"
+
+[[coadd2d]]
+file = "vlt_xshooter_vis_manual.coadd2d"

@@ -1,0 +1,10 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "gemini_gmos"
+setup = "GS_HAM_B600_MOS"
+
+[[reduce]]
+pypeit_file = "gemini_gmos_gs_ham_b600_mos.pypeit"
+
+[[coadd2d]]
+file = "gemini_gmos_gs_ham_b600_mos.coadd2d"

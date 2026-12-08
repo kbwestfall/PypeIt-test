@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "bok_bc"
+setup = "300"
+
+[[reduce]]
+pypeit_file = "bok_bc_300.pypeit"

@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "gemini_gnirs_echelle"
+setup = "10_LB_SXD"
+
+[[reduce]]
+pypeit_file = "gemini_gnirs_echelle_10_lb_sxd.pypeit"

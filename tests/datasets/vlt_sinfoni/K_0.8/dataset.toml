@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "vlt_sinfoni"
+setup = "K_0.8"
+
+[[reduce]]
+pypeit_file = "vlt_sinfoni_k_0.8.pypeit"

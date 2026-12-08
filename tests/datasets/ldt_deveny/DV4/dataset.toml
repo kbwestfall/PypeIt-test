@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "ldt_deveny"
+setup = "DV4"
+
+[[reduce]]
+pypeit_file = "ldt_deveny_dv4.pypeit"

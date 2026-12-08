@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "mmt_mmirs"
+setup = "H3000_H"
+
+[[reduce]]
+pypeit_file = "mmt_mmirs_h3000_h.pypeit"

@@ -1,0 +1,22 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_kcwi"
+setup = "large_bl"
+
+[[reduce]]
+pypeit_file = "keck_kcwi_large_bl.pypeit"
+
+[[datacube_setup]]
+target = "SDSSJ2222 2745"
+
+[[datacube_setup]]
+target = "gd50"
+
+[[datacube_coadd]]
+target = "SDSSJ2222 2745"
+
+[[datacube_coadd]]
+target = "gd50"
+
+[[datacube_extract]]
+target = "gd50"

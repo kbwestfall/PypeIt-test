@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_deimos"
+setup = "1200B_LVM_5200"
+
+[[reduce]]
+pypeit_file = "keck_deimos_1200b_lvm_5200.pypeit"

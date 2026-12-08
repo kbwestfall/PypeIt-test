@@ -1,0 +1,10 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_mosfire"
+setup = "long2pos1_H"
+
+[[reduce]]
+pypeit_file = "keck_mosfire_long2pos1_h.pypeit"
+
+[[coadd2d]]
+file = "keck_mosfire_long2pos1_h.coadd2d"

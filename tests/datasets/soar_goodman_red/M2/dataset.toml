@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "soar_goodman_red"
+setup = "M2"
+
+[[reduce]]
+pypeit_file = "soar_goodman_red_m2.pypeit"

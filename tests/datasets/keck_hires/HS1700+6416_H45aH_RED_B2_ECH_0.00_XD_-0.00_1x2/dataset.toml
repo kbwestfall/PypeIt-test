@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_hires"
+setup = "HS1700+6416_H45aH_RED_B2_ECH_0.00_XD_-0.00_1x2"
+
+[[reduce]]
+pypeit_file = "keck_hires_hs1700+6416_h45ah_red_b2_ech_0.00_xd_-0.00_1x2.pypeit"

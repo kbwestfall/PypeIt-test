@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "lbt_mods1r"
+setup = "dual_grating_longslit_qso"
+
+[[reduce]]
+pypeit_file = "lbt_mods1r_dual_grating_longslit_qso.pypeit"

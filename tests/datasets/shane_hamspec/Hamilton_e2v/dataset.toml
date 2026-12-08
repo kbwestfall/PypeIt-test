@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "shane_hamspec"
+setup = "Hamilton_e2v"
+
+[[reduce]]
+pypeit_file = "shane_hamspec_hamilton_e2v.pypeit"

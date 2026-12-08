@@ -1,0 +1,16 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_deimos"
+setup = "830G_M_8500"
+
+[[reduce]]
+pypeit_file = "keck_deimos_830g_m_8500.pypeit"
+
+[[ncpu]]
+
+[[flexure]]
+file = "keck_deimos_830g_m_8500.flex"
+
+[[collate1d]]
+files = ["Science/spec1d_*DE.20100913.22358*.fits"]
+options = { "--refframe" = "heliocentric", "--wv_rms_thresh" = 0.1, "--flux" = true, "--chk_version" = true }

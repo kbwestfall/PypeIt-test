@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "not_alfosc"
+setup = "grism11"
+
+[[reduce]]
+pypeit_file = "not_alfosc_grism11.pypeit"

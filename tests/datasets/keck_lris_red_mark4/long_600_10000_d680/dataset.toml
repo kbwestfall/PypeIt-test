@@ -1,0 +1,15 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_lris_red_mark4"
+setup = "long_600_10000_d680"
+
+[[reduce]]
+pypeit_file = "keck_lris_red_mark4_long_600_10000_d680.pypeit"
+
+[[sensfunc]]
+std_file = "Science/spec1d_*00127-GD153*.fits"
+sens_file = "keck_lris_red_mark4_long_600_10000_d680.sens"
+
+[[ql]]
+files = ["r220127_00123.fits", "r220127_00124.fits"]
+options = { "--coadd" = true, "--spec_samp_fact" = 2.0, "--spat_samp_fact" = 2.0, "--setup_calib_dir" = "{calib_dir}" }

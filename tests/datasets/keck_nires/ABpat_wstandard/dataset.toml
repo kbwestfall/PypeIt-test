@@ -1,0 +1,31 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_nires"
+setup = "ABpat_wstandard"
+
+[[reduce]]
+pypeit_file = "keck_nires_abpat_wstandard.pypeit"
+
+[[ql]]
+name = "one"
+files = ["NR.20191211.07572.fits", "NR.20191211.07688.fits", "NR.20191211.26257.fits"]
+
+[[ql]]
+name = "cooked"
+files = ["NR.20191211.26257.fits"]
+options = { "--setup_calib_dir" = "{calib_dir}" }
+
+[[ql]]
+name = "std"
+files = ["NR.20191211.26257.fits", "NR.20191211.27199.fits"]
+options = { "--setup_calib_dir" = "{calib_dir}" }
+
+[[ql]]
+name = "ABstd"
+files = ["NR.20191211.26257.fits", "NR.20191211.26611.fits", "NR.20191211.27199.fits"]
+options = { "--snr_thresh" = 5, "--setup_calib_dir" = "{calib_dir}" }
+
+[[ql]]
+name = "ABarc"
+files = ["NR.20191211.26257.fits", "NR.20191211.26611.fits"]
+options = { "--snr_thresh" = 5, "--parent_calib_dir" = "{archive_calib_dir}" }

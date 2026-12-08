@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "shane_kast_blue"
+setup = "830_3460_d46"
+
+[[reduce]]
+pypeit_file = "shane_kast_blue_830_3460_d46.pypeit"

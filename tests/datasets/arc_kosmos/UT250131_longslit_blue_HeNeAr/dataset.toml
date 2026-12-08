@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "arc_kosmos"
+setup = "UT250131_longslit_blue_HeNeAr"
+
+[[reduce]]
+pypeit_file = "arc_kosmos_ut250131_longslit_blue_henear.pypeit"

@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "gemini_gnirs_ifu"
+setup = "LR_IFU_32mm"
+
+[[reduce]]
+pypeit_file = "gemini_gnirs_ifu_lr_ifu_32mm.pypeit"

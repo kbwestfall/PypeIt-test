@@ -1,0 +1,14 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "shane_kast_red"
+setup = "600_7500_d55_ret"
+
+[[reduce]]
+pypeit_file = "shane_kast_red_600_7500_d55_ret.pypeit"
+
+[[sensfunc]]
+std_file = "Science/spec1d_*r136-G191b2b*.fits"
+sens_file = "shane_kast_red_600_7500_d55_ret.sens"
+
+[[flux]]
+file = "shane_kast_red_600_7500_d55_ret.flux"

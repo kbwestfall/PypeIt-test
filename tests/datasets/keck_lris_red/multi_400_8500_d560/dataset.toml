@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_lris_red"
+setup = "multi_400_8500_d560"
+
+[[reduce]]
+pypeit_file = "keck_lris_red_multi_400_8500_d560.pypeit"

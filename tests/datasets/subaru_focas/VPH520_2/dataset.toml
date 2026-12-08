@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "subaru_focas"
+setup = "VPH520_2"
+
+[[reduce]]
+pypeit_file = "subaru_focas_vph520_2.pypeit"

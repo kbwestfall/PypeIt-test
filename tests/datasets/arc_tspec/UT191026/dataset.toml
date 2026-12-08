@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "arc_tspec"
+setup = "UT191026"
+
+[[reduce]]
+pypeit_file = "arc_tspec_ut191026.pypeit"

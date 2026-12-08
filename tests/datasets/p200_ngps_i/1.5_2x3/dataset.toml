@@ -1,0 +1,9 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "p200_ngps_i"
+setup = "1.5_2x3"
+raw = "p200_ngps/1.5_2x3"
+
+[[pypeit_setup]]
+
+[[reduce]]

@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "vlt_uves_red"
+setup = "860"
+
+[[reduce]]
+pypeit_file = "vlt_uves_red_860.pypeit"

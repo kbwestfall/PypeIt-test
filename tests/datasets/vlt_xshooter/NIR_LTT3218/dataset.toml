@@ -1,0 +1,11 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "vlt_xshooter"
+setup = "NIR_LTT3218"
+
+[[reduce]]
+pypeit_file = "vlt_xshooter_nir_ltt3218.pypeit"
+
+[[sensfunc]]
+std_file = "Science/spec1d_*2018-01-29T01:43:04.807*.fits"
+sens_file = "vlt_xshooter_nir_ltt3218.sens"

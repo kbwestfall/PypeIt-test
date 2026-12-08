@@ -1,0 +1,11 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_deimos"
+setup = "600ZD_tilted"
+
+[[reduce]]
+pypeit_file = "keck_deimos_600zd_tilted.pypeit"
+
+[[step_by_step]]
+files = ["d0225_0054.fits"]
+detectors = ["(1,5)"]

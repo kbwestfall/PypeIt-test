@@ -1,0 +1,10 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_deimos"
+setup = "830G_M_9000_dither"
+
+[[reduce]]
+pypeit_file = "keck_deimos_830g_m_9000_dither.pypeit"
+
+[[coadd2d]]
+file = "keck_deimos_830g_m_9000_dither.coadd2d"

@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "ntt_efosc2"
+setup = "gr4"
+
+[[reduce]]
+pypeit_file = "ntt_efosc2_gr4.pypeit"

@@ -1,0 +1,14 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "ldt_deveny"
+setup = "DV2"
+
+[[reduce]]
+pypeit_file = "ldt_deveny_dv2.pypeit"
+
+[[sensfunc]]
+std_file = "Science/spec1d_*20230423.0018-BD+33d2642*.fits"
+sens_file = "ldt_deveny_dv2.sens"
+
+[[flux]]
+file = "ldt_deveny_dv2.flux"

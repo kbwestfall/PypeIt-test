@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "magellan_mage"
+setup = "1x1"
+
+[[reduce]]
+pypeit_file = "magellan_mage_1x1.pypeit"

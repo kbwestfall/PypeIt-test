@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "arc_kosmos"
+setup = "UT230909_slitmask_stars"
+
+[[reduce]]
+pypeit_file = "arc_kosmos_ut230909_slitmask_stars.pypeit"

@@ -1,0 +1,10 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_nires"
+setup = "ABBA_nostandard_faint"
+
+[[reduce]]
+pypeit_file = "keck_nires_abba_nostandard_faint.pypeit"
+
+[[coadd2d]]
+file = "keck_nires_abba_nostandard_faint.coadd2d"

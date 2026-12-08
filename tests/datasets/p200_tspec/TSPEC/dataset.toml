@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "p200_tspec"
+setup = "TSPEC"
+
+[[reduce]]
+pypeit_file = "p200_tspec_tspec.pypeit"

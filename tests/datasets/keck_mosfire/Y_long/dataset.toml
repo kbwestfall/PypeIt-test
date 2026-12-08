@@ -1,0 +1,20 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_mosfire"
+setup = "Y_long"
+
+[[reduce]]
+pypeit_file = "keck_mosfire_y_long.pypeit"
+
+[[step_by_step]]
+files = ["m191118_0064.fits", "m191120_0043.fits"]
+detectors = ["1"]
+
+[[sensfunc]]
+std_file = "Science/spec1d_*0064-GD71*.fits"
+sens_file = "keck_mosfire_Y_long.sens"
+
+[[ql]]
+name = "arc"
+files = ["m191120_0043.fits", "m191120_0044.fits", "m191120_0045.fits", "m191120_0046.fits"]
+options = { "--parent_calib_dir" = "{archive_calib_dir}", "--coadd" = true, "--spec_samp_fact" = 2.0, "--spat_samp_fact" = 2.0 }

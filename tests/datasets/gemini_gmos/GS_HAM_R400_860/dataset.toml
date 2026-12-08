@@ -1,0 +1,23 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "gemini_gmos"
+setup = "GS_HAM_R400_860"
+
+[[reduce]]
+pypeit_file = "gemini_gmos_gs_ham_r400_860.pypeit"
+
+[[reduce]]
+pypeit_file = "gemini_gmos_gs_ham_r400_860_std.pypeit"
+std = true
+
+[[sensfunc]]
+std_file = "Science/spec1d_*S0316-GD71*.fits"
+sens_file = "gemini_gmos_gs_ham_r400_860.sens"
+
+[[flux_setup]]
+
+[[flux]]
+file = "gemini_gmos_gs_ham_r400_860.flux"
+
+[[coadd1d]]
+file = "gemini_gmos_gs_ham_r400_860.coadd1d"

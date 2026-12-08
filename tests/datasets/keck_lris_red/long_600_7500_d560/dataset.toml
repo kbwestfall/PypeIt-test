@@ -1,0 +1,16 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_lris_red"
+setup = "long_600_7500_d560"
+
+[[reduce]]
+pypeit_file = "keck_lris_red_long_600_7500_d560.pypeit"
+
+[[reduce]]
+pypeit_file = "keck_lris_red_long_600_7500_d560.pypeit"
+ignore_calibs = true
+
+[[ql]]
+name = "det"
+files = ["LR.20160216.40478.fits.gz"]
+options = { "--det" = 2, "--setup_calib_dir" = "{calib_dir}" }

@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "p200_dbsp_blue"
+setup = "1200_5000_d68"
+
+[[reduce]]
+pypeit_file = "p200_dbsp_blue_1200_5000_d68.pypeit"

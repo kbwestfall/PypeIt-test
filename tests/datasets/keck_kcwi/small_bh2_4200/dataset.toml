@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_kcwi"
+setup = "small_bh2_4200"
+
+[[reduce]]
+pypeit_file = "keck_kcwi_small_bh2_4200.pypeit"

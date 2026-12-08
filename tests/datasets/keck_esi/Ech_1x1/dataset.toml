@@ -1,0 +1,7 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_esi"
+setup = "Ech_1x1"
+
+[[reduce]]
+pypeit_file = "keck_esi_ech_1x1.pypeit"
