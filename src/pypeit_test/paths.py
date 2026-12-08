@@ -60,6 +60,41 @@ def tests_dir():
     return root_dir() / 'tests'
 
 
+def datasets_dir():
+    """
+    Return the directory that holds one subdirectory per dataset.
+
+    Returns
+    -------
+    pathlib.Path
+        The directory, ``tests/datasets``, organized as
+        ``tests/datasets/<instrument>/<setup>``.
+    """
+    return tests_dir() / 'datasets'
+
+
+def dataset_dir(instrument, setup):
+    """
+    Return the directory of one dataset.
+
+    The directory holds the dataset's ``dataset.toml``, its input files, and its
+    ``unit/`` and ``vet/`` tests.
+
+    Parameters
+    ----------
+    instrument : str
+        The instrument name, as in the registry (e.g. ``shane_kast_blue``).
+    setup : str
+        The setup name (e.g. ``600_4310_d55``).
+
+    Returns
+    -------
+    pathlib.Path
+        The directory, ``tests/datasets/<instrument>/<setup>``.
+    """
+    return datasets_dir() / instrument / setup
+
+
 def input_file_dir(kind):
     """
     Return the directory with one kind of input file.

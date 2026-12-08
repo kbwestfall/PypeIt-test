@@ -1,0 +1,229 @@
+"""
+Tests of the dataset configuration (``pypeit_test.config``), on synthetic datasets.
+"""
+import pytest
+
+from pypeit_test import config
+from pypeit_test import paths
+from pypeit_test import runner
+
+
+def _flux_file_text():
+    """
+    The text of a minimal ``.flux`` file that PypeIt can read.
+    """
+    return (
+        '[fluxcalib]\n  extinct_correct = False\n\n'
+        'flux read\n filename | sensfile\n spec1d_a.fits | sens_a.fits\nflux end\n'
+    )
+
+
+def _make_dataset(root, toml_text, instrument='shane_kast_blue', setup='600_4310_d55',
+                  files=None):
+    """
+    Write a dataset directory with a ``dataset.toml`` and input files.
+
+    ``files`` maps file names to their text.  Returns the path to the
+    ``dataset.toml``.
+    """
+    directory = root / instrument / setup
+    directory.mkdir(parents=True)
+    for name, text in ({} if files is None else files).items():
+        (directory / name).write_text(text)
+    toml_file = directory / 'dataset.toml'
+    toml_file.write_text(toml_text)
+    return toml_file
+
+
+def _header(instrument='shane_kast_blue', setup='600_4310_d55'):
+    return f'instrument = "{instrument}"\nsetup = "{setup}"\n'
+
+
+def _errors(toml_file):
+    """
+    Load a dataset that should be invalid, and return its error messages.
+    """
+    with pytest.raises(config.ConfigError) as excinfo:
+        config.load_dataset(toml_file)
+    return excinfo.value.errors
+
+
+def _assert_error(errors, *fragments):
+    """
+    Assert that one error message contains all the fragments.
+    """
+    assert any(all(f in e for f in fragments) for e in errors), \
+        f'Expected an error mentioning {fragments}; got: {errors}'
+
+
+def test_valid_dataset_loads_with_steps_in_kind_order(tmp_path):
+    # Tables are written out of order; the steps must come back in the fixed kind order,
+    # and steps of one kind in file order.
+    text = _header() + '''
+[[ql]]
+name = "one"
+files = ["b1.fits"]
+options = { "--setup_calib_dir" = "{calib_dir}", "--boxcar_radius" = 2.0 }
+
+[[flux]]
+file = "kast.flux"
+
+[[reduce]]
+pypeit_file = "kast.pypeit"
+
+[[reduce]]
+pypeit_file = "kast.pypeit"
+ignore_calibs = true
+
+[[ql]]
+name = "two"
+files = ["b2.fits"]
+'''
+    toml_file = _make_dataset(
+        tmp_path, text, files={'kast.pypeit': 'x', 'kast.flux': _flux_file_text()}
+    )
+    dataset = config.load_dataset(toml_file)
+
+    assert dataset.name == 'shane_kast_blue/600_4310_d55', 'The name is <instrument>/<setup>'
+    assert dataset.raw == 'shane_kast_blue/600_4310_d55', 'raw defaults to <instrument>/<setup>'
+    assert [s.kind for s in dataset.steps] == ['reduce', 'reduce', 'flux', 'ql', 'ql'], \
+        'Steps should be ordered by kind, then by their order in the file'
+    assert [s.ignore_calibs for s in dataset.steps[:2]] == [False, True], \
+        'Steps of one kind should keep their order in the file'
+    assert [s.name for s in dataset.steps[3:]] == ['one', 'two'], 'QL runs keep file order'
+    assert list(dataset.steps[3].options) == ['--setup_calib_dir', '--boxcar_radius'], \
+        'Options should keep their order, which is the command-line order'
+    assert dataset.input_files() == [
+        (toml_file.parent / 'kast.pypeit', config.inputfiles.PypeItFile),
+        (toml_file.parent / 'kast.flux', config.inputfiles.FluxFile)
+    ], 'input_files should list each named file with its parser, in step order'
+
+
+def test_raw_override_and_data_only(tmp_path):
+    text = _header('p200_ngps_u', '1.5_2x3') + 'raw = "p200_ngps/1.5_2x3"\n'
+    dataset = config.load_dataset(_make_dataset(tmp_path, text, 'p200_ngps_u', '1.5_2x3'))
+    assert dataset.raw == 'p200_ngps/1.5_2x3', 'raw should be taken from the file'
+    assert dataset.steps == [], 'A dataset with no steps is data-only, and valid'
+
+
+def test_pypeit_setup_reduction_needs_no_pypeit_file(tmp_path):
+    text = _header() + '[[pypeit_setup]]\n\n[[reduce]]\n'
+    dataset = config.load_dataset(_make_dataset(tmp_path, text))
+    assert [s.kind for s in dataset.steps] == ['pypeit_setup', 'reduce'], \
+        'A reduction that uses the pypeit_setup file needs no pypeit_file'
+
+
+def test_duplicate_key_is_rejected(tmp_path):
+    text = _header() + '[[reduce]]\npypeit_file = "a.pypeit"\npypeit_file = "b.pypeit"\n'
+    _assert_error(_errors(_make_dataset(tmp_path, text)), 'not valid TOML')
+
+
+@pytest.mark.parametrize('body, fragments', [
+    ('colour = "red"\n', ('unknown key or step kind "colour"',)),
+    ('[[reduse]]\n', ('unknown key or step kind "reduse"',)),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\nncpu = 2\n', ('[[reduce]] #1', 'unknown key "ncpu"')),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n[[sensfunc]]\n',
+     ('[[sensfunc]] #1', 'missing required key "std_file"')),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\nstd = "yes"\n', ('"std" must be bool', 'not str')),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n[[ncpu]]\nncpu = 2.5\n', ('"ncpu" must be int',)),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n'
+     '[[step_by_step]]\nfiles = ["a.fits"]\ndetectors = [1]\n',
+     ('"detectors" must be list[str]',)),
+    ('[reduce]\npypeit_file = "a.pypeit"\n', ('must be an array of tables', '[[reduce]]')),
+    ('tags = "echelle"\n', ('"tags" must be list[str]',)),
+    ('raw = "../elsewhere"\n', ('"raw" must be a path relative to RAW_DATA',)),
+])
+def test_structure_errors(tmp_path, body, fragments):
+    toml_file = _make_dataset(tmp_path, _header() + body, files={'a.pypeit': 'x'})
+    _assert_error(_errors(toml_file), *fragments)
+
+
+def test_missing_instrument_and_directory_mismatch(tmp_path):
+    _assert_error(_errors(_make_dataset(tmp_path, 'setup = "600_4310_d55"\n')),
+                  'missing required key "instrument"')
+    toml_file = _make_dataset(tmp_path / 'other', _header('shane_kast_red'))
+    _assert_error(_errors(toml_file), 'must match the directory')
+
+
+@pytest.mark.parametrize('body, fragments', [
+    ('[[reduce]]\npypeit_file = "missing.pypeit"\n', ('"missing.pypeit" does not exist',)),
+    ('[[reduce]]\npypeit_file = "sub/a.pypeit"\n', ('"sub/a.pypeit" must be a file name',)),
+    ('[[reduce]]\n', ('missing "pypeit_file"', 'no [[pypeit_setup]]')),
+    ('[[pypeit_setup]]\n[[reduce]]\npypeit_file = "a.pypeit"\n',
+     ('"pypeit_file" is not allowed',)),
+    ('[[pypeit_setup]]\n[[reduce]]\n[[reduce]]\nstd = true\n',
+     ('[[reduce]] #2', 'standards reduction (std = true) needs "pypeit_file"')),
+    ('[[pypeit_setup]]\n[[pypeit_setup]]\n[[reduce]]\n', ('at most one [[pypeit_setup]]',)),
+    ('[[flux]]\nfile = "a.pypeit"\n', ('data-only', 'flux')),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n[[ncpu]]\nncpu = 1\n', ('at least 2',)),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n[[ql]]\nfiles = []\n', ('"files" is empty',)),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n[[ql]]\nfiles = ["a"]\noptions = {"--x" = "{oops}"}\n',
+     ('unknown placeholder {oops}',)),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n[[ql]]\nfiles = ["a"]\noptions = {"--x" = false}\n',
+     ('is false',)),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n[[ql]]\nfiles = ["a"]\noptions = {"x" = 1}\n',
+     ('must start with "-"',)),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n[[ql]]\nfiles = ["a"]\n[[ql]]\nfiles = ["b"]\n',
+     ('more than one [[ql]] has no "name"',)),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n[[collate1d]]\nfiles = ["a"]\n'
+     'options = {"--x" = "{calib_dir}"}\n',
+     ('unknown placeholder {calib_dir}', 'allowed: none')),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\n[[datacube_setup]]\ntarget = "a"\n'
+     '[[datacube_coadd]]\ntarget = "b"\n', ('target "b" has no [[datacube_setup]]',)),
+    ('[[reduce]]\npypeit_file = "a.pypeit"\nafter = ["flux"]\n',
+     ('"after" names "flux"',)),
+])
+def test_rule_errors(tmp_path, body, fragments):
+    toml_file = _make_dataset(tmp_path, _header() + body, files={'a.pypeit': 'x'})
+    _assert_error(_errors(toml_file), *fragments)
+
+
+def test_all_errors_in_a_file_are_reported(tmp_path):
+    text = _header() + '[[reduce]]\npypeit_file = "a.pypeit"\nbogus = 1\n[[flux]]\nfile = 3\n'
+    errors = _errors(_make_dataset(tmp_path, text, files={'a.pypeit': 'x'}))
+    assert len(errors) == 2, f'Both problems should be reported, not just the first: {errors}'
+
+
+def test_load_datasets_sorts_and_reports_missing_toml(tmp_path):
+    _make_dataset(tmp_path, _header('shane_kast_red', 'b'), 'shane_kast_red', 'b')
+    _make_dataset(tmp_path, _header('shane_kast_blue', 'a'), 'shane_kast_blue', 'a')
+    (tmp_path / 'shane_kast_red' / 'no_toml').mkdir()
+    _make_dataset(tmp_path, 'instrument = 1\n', 'keck_deimos', 'broken')
+
+    datasets, errors = config.load_datasets(tmp_path)
+
+    assert [d.name for d in datasets] == ['shane_kast_blue/a', 'shane_kast_red/b'], \
+        'Valid datasets should load, sorted by name'
+    _assert_error(errors, 'no_toml', 'no dataset.toml')
+    _assert_error(errors, 'broken', '"instrument" must be str')
+
+
+def test_validate_parses_input_files(tmp_path):
+    text = _header() + '[[reduce]]\npypeit_file = "a.pypeit"\n[[flux]]\nfile = "a.flux"\n'
+    good = config.load_dataset(_make_dataset(
+        tmp_path / 'good', text, files={'a.pypeit': 'x', 'a.flux': _flux_file_text()}
+    ))
+    good.steps = good.steps[1:]   # only the flux file; the .pypeit text is not a real file
+    assert config.validate([good]) == [], 'A readable .flux file should pass'
+
+    bad = config.load_dataset(_make_dataset(
+        tmp_path / 'bad', text, files={'a.pypeit': 'x', 'a.flux': 'nonsense\n'}
+    ))
+    bad.steps = bad.steps[1:]
+    _assert_error(config.validate([bad]), 'a.flux', 'PypeIt could not read it')
+
+
+def test_run_validation(tmp_path, monkeypatch, capsys):
+    root = tmp_path / 'datasets'
+    monkeypatch.setattr(paths, 'datasets_dir', lambda: root)
+    root.mkdir()
+    assert runner.run_validation() == 1, 'No datasets at all should fail validation'
+
+    _make_dataset(root, _header())
+    assert runner.run_validation() == 0, 'A valid (data-only) dataset should pass'
+    assert '1 dataset(s)' in capsys.readouterr().out, 'The summary should count the datasets'
+
+    _make_dataset(root, _header('shane_kast_red', 'x') + 'bogus = 1\n', 'shane_kast_red', 'x')
+    assert runner.run_validation() == 1, 'An invalid dataset should fail validation'
+    assert 'unknown key or step kind "bogus"' in capsys.readouterr().out, \
+        'Each problem should be printed'

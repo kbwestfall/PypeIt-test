@@ -28,6 +28,7 @@ log.init(level=log.convert_verbosity_to_logging_level(0))
 
 from .registry import TestPhase, all_tests, all_setups, _raw_data_dirs
 from .pypeit_tests import get_unique_file, _COVERAGE_ARGS
+from . import config
 from . import paths
 
 test_run_queue = PriorityQueue()
@@ -727,7 +728,8 @@ def parser(options=None):
 
     parser.add_argument('tests', type=str, nargs='+', default=None,
                         help='Which test types to run. Options are:  '
-                             'pypeit_tests, unit, reduce, afterburn, ql, vet, or all. Use list to show all supported instruments and setups.')
+                             'pypeit_tests, unit, reduce, afterburn, ql, vet, or all. Use list to show all supported instruments and setups.  '
+                             'Use validate to check every dataset.toml and the input files it names, without running anything or needing raw data.')
     parser.add_argument('-o', '--outputdir', type=str, default='REDUX_OUT',
                         help='Output folder.')
     parser.add_argument('-i', '--instruments', type=str, nargs='+', 
@@ -770,6 +772,34 @@ def show_setup_list():
         for line in textwrap.wrap(setups, width=80, initial_indent = "    ", 
                                   subsequent_indent="    ", break_long_words=False):
             print(line)
+
+def run_validation():
+    """
+    Load and validate every dataset's ``dataset.toml``, and print the problems found.
+
+    Each file's structure is checked, and every input file it names is parsed with
+    PypeIt's input-file classes; see :mod:`pypeit_test.config`.  No raw data is
+    needed.
+
+    Returns
+    -------
+    int
+        0 if every dataset is valid, and 1 if there are problems or no datasets.
+    """
+    datasets, errors = config.load_datasets()
+    errors += config.validate(datasets)
+    for error in errors:
+        print(error)
+    n_files = sum(len(dataset.input_files()) for dataset in datasets)
+    if len(datasets) == 0 and len(errors) == 0:
+        print(f'No datasets found in {paths.datasets_dir()}')
+        return 1
+    print(
+        f'Validated {len(datasets)} dataset(s) and {n_files} input file(s): '
+        f'{len(errors)} problem(s) found.'
+    )
+    return 0 if len(errors) == 0 else 1
+
 
 def thread_target(test_report):
     """Thread target method for running tests."""
@@ -821,6 +851,9 @@ def main():
     if 'list' in pargs.tests:
         show_setup_list()
         return 0
+
+    if 'validate' in pargs.tests:
+        return run_validation()
 
     if pargs.threads <=0:
         raise ValueError("Number of threads must be >= 1")

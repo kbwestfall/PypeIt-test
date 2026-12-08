@@ -137,6 +137,7 @@ ql            Runs the Quick Look tests.
 vet           Runs the pytest tests that verify the results from earlier PypeIt tests.
 all           Runs all of the above, in the order listed above; later test types depend on the results of earlier ones.
 list          This does not run any tests, instead it lists all of the supported instruments and setups. (See below).
+validate      This does not run any tests, instead it checks every ``tests/datasets/<instrument>/<setup>/dataset.toml`` and parses the input files it names. It needs no raw data, and exits with status 1 if it finds any problem.
 ============= ==============================================================================================================
 
 ``pypeit_test`` exits with status 0 only if every requested test passed.
@@ -510,7 +511,10 @@ Additional Options
     positional arguments:
       tests                 Which test types to run. Options are: pypeit_tests,
                             unit, reduce, afterburn, ql, vet, or all. Use list to
-                            show all supported instruments and setups.
+                            show all supported instruments and setups. Use
+                            validate to check every dataset.toml and the input
+                            files it names, without running anything or needing
+                            raw data.
 
     options:
       -h, --help            show this help message and exit
