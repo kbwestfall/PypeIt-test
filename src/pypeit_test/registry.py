@@ -186,8 +186,8 @@ two detectors.  The three chosen here cover the distinct cases:
   The unrestricted ``600ZD_M_6500`` would be the richer test, since its four
   mosaics make work items outnumber workers, but at ``--ncpu 2`` it peaks around
   21 GB against roughly 12 GB for the serial run it sits beside; that extra
-  ~9 GB takes a ``-t 6`` suite to about 87 GiB against the 100 Gi limit in
-  ``nautilus/full_dev_suite_6cpu.yaml``, where a breach is an immediate pod
+  ~9 GB takes a ``-t 6`` suite to about 87 GiB against the 100 Gi pod memory
+  limit used for 6-thread runs on Nautilus, where a breach is an immediate pod
   OOMKill.  The cheaper setup keeps the suite inside its documented memory
   budget.
 - ``keck_lris_blue/multi_600_4000_slitmask`` -- two detectors, slitmask, and the
