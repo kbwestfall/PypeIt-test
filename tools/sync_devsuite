@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""
+Merge the dev suite's ``develop`` branch into this repository.
+
+``PypeIt-test`` shares its history with ``PypeIt-development-suite``, so changes made
+there are merged rather than copied (see the restructure plan, section 3).  This script
+does the routine part of each merge:
+
+1. fetches the dev suite and starts the merge, without committing it;
+2. resolves the conflicts that always have the same answer:
+
+   - anything under the development-only paths, which ``PypeIt-test`` deleted, is
+     deleted again, whether it was edited or newly added upstream;
+   - ``pyproject.toml`` keeps this repository's version, because the dev suite's file
+     packages ``pypeitdev`` and has nothing to do with the test harness;
+
+3. lists what is left for a person: the remaining conflicts, and any files at the
+   dev suite's old testing paths, each with a hint on how to handle it.
+
+The merge is never committed.  Once everything is resolved, review the result and
+commit it with the current phase prefix, e.g.
+``git commit -m "Phase 3: merge devsuite/develop"``.  To abandon it, run
+``git merge --abort``.
+
+Run it from anywhere inside the ``PypeIt-test`` checkout.
+"""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+def _dev_only_paths():
+    """
+    Return the development-only paths that ``PypeIt-test`` deleted.
+
+    These are the top-level files and directories of the dev suite that were not
+    carried over (the plan's section 4), plus ``dev_algorithms/``, the earlier name of
+    ``pypeitdev/``.  A directory ends with ``/``.
+
+    Returns
+    -------
+    list of str
+        The paths, relative to the top of the repository.
+    """
+    return [
+        '.claude/', 'REDUX_OUT_C/', 'claude_prompts/', 'deprecated/', 'dev_algorithms/',
+        'pypeitdev/', 'reports/', 'sensfunc_archive/', 'wavecalib/',
+        'fix_xshooter_names.py', 'setup.cfg', 'setup.py'
+    ]
+
+
+def _old_testing_paths():
+    """
+    Return the dev suite's testing paths, which moved in ``PypeIt-test``, with hints.
+
+    A file left at one of these paths after a merge is a change that git could not
+    carry to the file's new location: a new file, or an edit to a file that was removed
+    or split.  A directory ends with ``/``.
+
+    Returns
+    -------
+    dict
+        Maps each old path to a hint on where its content goes now.
+    """
+    input_kinds = {
+        'pypeit_files/': 'pypeit', 'coadd1d_files/': 'coadd1d', 'coadd2d_files/': 'coadd2d',
+        'fluxing_files/': 'flux', 'sensfunc_files/': 'sensfunc', 'tellfit_files/': 'tellfit',
+        'flexure_files/': 'flexure'
+    }
+    hints = {
+        old: f'move it to tests/input_files/{kind}/ (from Phase 3, run the converter)'
+        for old, kind in input_kinds.items()
+    }
+    hints.update({
+        'test_scripts/': 'port the change into src/pypeit_test/',
+        'unit_tests/': 'port the change into tests/unit/ (or the dataset\'s unit/ directory)',
+        'vet_tests/': 'port the change into tests/vet/ (or the dataset\'s vet/ directory)',
+        'pypeit_test': 'port the change into src/pypeit_test/runner.py, then keep the '
+                       'deletion (git rm pypeit_test)',
+        'build_ql_calibs': 'port the change into tools/build_ql_calibs, then keep the deletion',
+        'source_headless_test.sh': 'port the change into tools/source_headless_test.sh, then '
+                                   'keep the deletion'
+    })
+    return hints
+
+
+def _rewritten_files():
+    """
+    Return the files ``PypeIt-test`` rewrote, which conflict whenever they change upstream.
+
+    Returns
+    -------
+    dict
+        Maps each file to a hint on how to resolve its conflict.
+    """
+    hint = ('keep this repository\'s version (git checkout --ours), port anything about '
+            'testing by hand, then git add it')
+    return {name: hint for name in ['README.rst', 'AGENTS.md', '.gitignore']}
+
+
+def _git(*args, check=True):
+    """
+    Run a git command and return its standard output.
+
+    Parameters
+    ----------
+    *args : str
+        The arguments to ``git``.
+    check : bool, optional
+        Raise an error if the command fails.
+
+    Returns
+    -------
+    subprocess.CompletedProcess
+        The finished command, with ``stdout`` and ``stderr`` as text.
+    """
+    return subprocess.run(['git', *args], capture_output=True, text=True, check=check)
+
+
+def _lines(text):
+    """
+    Split command output into its non-empty lines.
+
+    Parameters
+    ----------
+    text : str
+        The output.
+
+    Returns
+    -------
+    list of str
+        The non-empty lines.
+    """
+    return [line for line in text.splitlines() if len(line.strip()) > 0]
+
+
+def _matches(path, prefixes):
+    """
+    Check whether a path is, or is inside, one of a set of paths.
+
+    Parameters
+    ----------
+    path : str
+        The path to check, relative to the top of the repository.
+    prefixes : iterable of str
+        Files, or directories ending with ``/``.
+
+    Returns
+    -------
+    str or None
+        The first matching entry of ``prefixes``, or None if none matches.
+    """
+    for prefix in prefixes:
+        if path == prefix or (prefix.endswith('/') and path.startswith(prefix)):
+            return prefix
+    return None
+
+
+def _unmerged():
+    """
+    Return the paths with unresolved conflicts.
+
+    Returns
+    -------
+    list of str
+        The paths, sorted.
+    """
+    return sorted(set(_lines(_git('diff', '--name-only', '--diff-filter=U').stdout)))
+
+
+def _relocated_new_files():
+    """
+    Return the new upstream files that git placed in a renamed directory.
+
+    When the dev suite adds a file to a directory that ``PypeIt-test`` renamed (e.g.
+    ``pypeit_files/`` to ``tests/input_files/pypeit/``), git puts the file in the new
+    directory and marks it as a conflict, so the location can be checked.  Such a file
+    has only the upstream version (index stage 3).
+
+    Returns
+    -------
+    list of str
+        The paths, sorted.
+    """
+    stages = {}
+    for line in _lines(_git('ls-files', '-u').stdout):
+        info, path = line.split('\t', maxsplit=1)
+        stages.setdefault(path, set()).add(info.split()[2])
+    return sorted(path for path, found in stages.items() if found == {'3'})
+
+
+def parse_args(argv=None):
+    """
+    Parse the command-line arguments.
+
+    Parameters
+    ----------
+    argv : list of str, optional
+        The arguments; if None, ``sys.argv[1:]`` is used.
+
+    Returns
+    -------
+    argparse.Namespace
+        The parsed arguments.
+    """
+    parser = argparse.ArgumentParser(
+        description='Merge the dev suite\'s develop branch into PypeIt-test, resolve the '
+                    'routine conflicts, and list what is left to port by hand.  The merge '
+                    'is not committed.'
+    )
+    parser.add_argument(
+        '-u', '--upstream', default='devsuite/develop',
+        help='The branch to merge, as <remote>/<branch>.'
+    )
+    parser.add_argument(
+        '--no-fetch', action='store_true', default=False,
+        help='Merge the upstream branch as it is locally, without fetching it first.'
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    """
+    Run the sync.
+
+    Parameters
+    ----------
+    argv : list of str, optional
+        The command-line arguments; if None, ``sys.argv[1:]`` is used.
+
+    Returns
+    -------
+    int
+        0 if the merge is ready to commit (or there was nothing to merge), 1 if
+        conflicts or files at old paths remain, and 2 if the merge could not start.
+    """
+    args = parse_args(argv)
+
+    top = _git('rev-parse', '--show-toplevel', check=False)
+    if top.returncode != 0:
+        print('sync_devsuite: not inside a git checkout.', file=sys.stderr)
+        return 2
+    top = Path(top.stdout.strip())
+    if not (top / 'src' / 'pypeit_test').is_dir():
+        print(f'sync_devsuite: {top} is not a PypeIt-test checkout.', file=sys.stderr)
+        return 2
+    if (top / '.git' / 'MERGE_HEAD').exists():
+        print('sync_devsuite: a merge is already in progress; finish it or run '
+              '"git merge --abort" first.', file=sys.stderr)
+        return 2
+
+    # Run the remaining git commands from the top of the checkout, so that the paths
+    # they report and take are relative to it.
+    os.chdir(top)
+
+    if len(_lines(_git('status', '--porcelain', '--untracked-files=no').stdout)) > 0:
+        print('sync_devsuite: the checkout has uncommitted changes to tracked files; commit '
+              'or stash them first.', file=sys.stderr)
+        return 2
+
+    if not args.no_fetch:
+        remote = args.upstream.split('/', maxsplit=1)[0]
+        print(f'Fetching {remote} ...')
+        fetch = _git('fetch', remote, check=False)
+        if fetch.returncode != 0:
+            print(fetch.stderr, file=sys.stderr)
+            return 2
+
+    if _git('merge-base', '--is-ancestor', args.upstream, 'HEAD', check=False).returncode == 0:
+        print(f'Already up to date with {args.upstream}; nothing to merge.')
+        return 0
+
+    print(f'Merging {args.upstream} (not committing) ...')
+    merge = _git('merge', '--no-ff', '--no-commit', args.upstream, check=False)
+    if not (top / '.git' / 'MERGE_HEAD').exists():
+        # The merge didn't start, e.g. because it would overwrite untracked files.
+        print(merge.stdout + merge.stderr, file=sys.stderr)
+        return 2
+
+    # Development-only material: delete everything there, edited or new.
+    dev_only = _dev_only_paths()
+    tracked = sorted(set(_lines(_git('ls-files').stdout)))
+    removed = [path for path in tracked if _matches(path, dev_only) is not None]
+    if len(removed) > 0:
+        _git('rm', '-q', '-f', '--', *removed)
+
+    # pyproject.toml: always this repository's version.
+    kept_ours = []
+    if 'pyproject.toml' in _unmerged():
+        _git('checkout', '--ours', '--', 'pyproject.toml')
+        _git('add', '--', 'pyproject.toml')
+        kept_ours.append('pyproject.toml')
+
+    # New input files that git placed in tests/input_files/<kind>/: that is where they
+    # belong, so accept them.
+    relocated = _relocated_new_files()
+    placed = [path for path in relocated if path.startswith('tests/input_files/')]
+    if len(placed) > 0:
+        _git('add', '--', *placed)
+
+    # What is left for a person.
+    old_paths = _old_testing_paths()
+    rewritten = _rewritten_files()
+    conflicts = _unmerged()
+    at_old_paths = sorted(
+        path for path in set(_lines(_git('ls-files').stdout))
+        if _matches(path, old_paths) is not None and path not in conflicts
+    )
+
+    print()
+    if len(removed) > 0:
+        print(f'Deleted {len(removed)} file(s) under the development-only paths:')
+        for path in removed:
+            print(f'    {path}')
+    if len(kept_ours) > 0:
+        print('Kept this repository\'s version of: ' + ', '.join(kept_ours))
+    if len(placed) > 0:
+        print(f'Accepted {len(placed)} new input file(s), which git moved from the old '
+              'input directories:')
+        for path in placed:
+            print(f'    {path}')
+
+    if len(conflicts) > 0:
+        print(f'\n{len(conflicts)} conflict(s) to resolve by hand:')
+        for path in conflicts:
+            match = _matches(path, old_paths)
+            if match is not None:
+                hint = old_paths[match]
+            elif path in rewritten:
+                hint = rewritten[path]
+            elif path in relocated:
+                hint = ('a new upstream file, which git moved into a renamed directory; '
+                        'check the location (git mv it if needed), then git add it')
+            else:
+                hint = 'resolve by hand (git status shows the kind of conflict)'
+            print(f'    {path}\n        -> {hint}')
+    if len(at_old_paths) > 0:
+        print(f'\n{len(at_old_paths)} file(s) at the dev suite\'s old paths, to move or port:')
+        for path in at_old_paths:
+            print(f'    {path}\n        -> {old_paths[_matches(path, old_paths)]}')
+
+    if len(conflicts) > 0 or len(at_old_paths) > 0:
+        print('\nOnce these are handled, review the merge and commit it with the current '
+              'phase prefix, e.g.\n    git commit -m "Phase N: merge devsuite/develop"')
+        return 1
+
+    print('\nThe merge is ready.  Review it (git diff --cached) and commit it with the '
+          'current phase prefix, e.g.\n    git commit -m "Phase N: merge devsuite/develop"')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

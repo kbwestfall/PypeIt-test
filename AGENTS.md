@@ -15,7 +15,9 @@ before making structural changes here.
 
 - Until the cut-over (the plan's Phase 10), the dev suite's `develop` branch remains
   authoritative for test development.  Its changes are merged into this repository
-  regularly (the plan's section 3).
+  regularly (the plan's section 3) with `tools/sync_devsuite`, which starts the merge,
+  resolves the routine conflicts, and lists what must be ported by hand.  It never
+  commits; the merge is committed with the current phase prefix.
 - Every commit subject starts with the plan phase it belongs to, e.g.
   `Phase 2: ...`.
 - Pull requests to this repository are not accepted before the cut-over.
@@ -106,7 +108,8 @@ listing must match the current output of `pypeit_test -h`.
   `RAW_DATA/<instrument>/<setup>/`, e.g. `RAW_DATA/shane_kast_blue/600_4310_d55/`.
 - **`tools/`** — scripts run from a checkout: `build_ql_calibs` (build Quick-Look
   calibrations; writes to the directory given by the `QL_CALIB` environment variable,
-  or `./QL_CALIB` if it is not set) and `source_headless_test.sh`.
+  or `./QL_CALIB` if it is not set), `source_headless_test.sh`, and `sync_devsuite`
+  (merge the dev suite's `develop`; removed at cut-over).
 - **`test_priority_list`** — slowest→fastest setup ordering for parallel
   scheduling; regenerated on a full passing run.
 - **`pypeit_syncraw`** — syncs `RAW_DATA` via rclone; its remotes are hard-coded per
