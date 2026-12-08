@@ -14,8 +14,11 @@ does the routine part of each merge:
    - ``pyproject.toml`` keeps this repository's version, because the dev suite's file
      packages ``pypeitdev`` and has nothing to do with the test harness;
 
-3. lists what is left for a person: the remaining conflicts, and any files at the
-   dev suite's old testing paths, each with a hint on how to handle it.
+3. lists what is left for a person, each with a hint on how to handle it: the
+   remaining conflicts; any files at the dev suite's old testing paths; and any of the
+   files ``PypeIt-test`` rewrote (``README.rst``, ``AGENTS.md``, ``.gitignore``) that
+   upstream changed and git merged without a conflict, whose merged text may not suit
+   ``PypeIt-test``.
 
 The merge is never committed.  Once everything is resolved, review the result and
 commit it with the current phase prefix, e.g.
@@ -88,7 +91,10 @@ def _old_testing_paths():
 
 def _rewritten_files():
     """
-    Return the files ``PypeIt-test`` rewrote, which conflict whenever they change upstream.
+    Return the files ``PypeIt-test`` rewrote, with the hint for a conflict in them.
+
+    An upstream change to one of these files usually conflicts.  One that doesn't
+    overlap the rewrite merges cleanly, and is listed for review instead.
 
     Returns
     -------
@@ -234,7 +240,8 @@ def main(argv=None):
     -------
     int
         0 if the merge is ready to commit (or there was nothing to merge), 1 if
-        conflicts or files at old paths remain, and 2 if the merge could not start.
+        conflicts, files at old paths, or cleanly merged rewritten files remain to be
+        handled or reviewed, and 2 if the merge could not start.
     """
     args = parse_args(argv)
 
@@ -308,6 +315,12 @@ def main(argv=None):
         path for path in set(_lines(_git('ls-files').stdout))
         if _matches(path, old_paths) is not None and path not in conflicts
     )
+    # Rewritten files that the merge changed without a conflict.
+    merged_rewritten = sorted(
+        path for path in _lines(_git('diff', '--cached', '--name-only', 'HEAD', '--',
+                                     *rewritten).stdout)
+        if path not in conflicts
+    )
 
     print()
     if len(removed) > 0:
@@ -340,8 +353,15 @@ def main(argv=None):
         print(f'\n{len(at_old_paths)} file(s) at the dev suite\'s old paths, to move or port:')
         for path in at_old_paths:
             print(f'    {path}\n        -> {old_paths[_matches(path, old_paths)]}')
+    if len(merged_rewritten) > 0:
+        print(f'\n{len(merged_rewritten)} rewritten file(s) merged without a conflict, to '
+              'review:')
+        for path in merged_rewritten:
+            print(f'    {path}\n        -> check the upstream change (git diff --cached HEAD '
+                  f'-- {path}) suits PypeIt-test; edit it or restore ours '
+                  f'(git checkout HEAD -- {path}) if not')
 
-    if len(conflicts) > 0 or len(at_old_paths) > 0:
+    if len(conflicts) > 0 or len(at_old_paths) > 0 or len(merged_rewritten) > 0:
         print('\nOnce these are handled, review the merge and commit it with the current '
               'phase prefix, e.g.\n    git commit -m "Phase N: merge devsuite/develop"')
         return 1

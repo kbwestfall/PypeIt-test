@@ -154,6 +154,26 @@ def test_clean_merge_left_uncommitted(repo, fake_test_root):
         'An edit to a moved input file should be applied at its new path'
 
 
+def test_clean_merge_of_rewritten_file_listed(repo, fake_test_root):
+    # Rewrite README.rst so that it keeps the seed's text below a new first line; an
+    # upstream line appended at the end then doesn't overlap, and merges cleanly.
+    seed = _git(repo, 'show', 'upstream:README.rst')
+    (repo / 'README.rst').write_text(f'PypeIt-test introduction\n{seed}')
+    _git(repo, 'commit', '-q', '-a', '-m', 'rewrite README keeping the seed text')
+    _commit_upstream(repo, lambda checkout: _append(checkout / 'README.rst', 'upstream edit'))
+
+    result = _sync(repo, fake_test_root)
+
+    assert len(_git(repo, 'diff', '--name-only', '--diff-filter=U').split()) == 0, \
+        'The README.rst edit should merge without a conflict'
+    assert result.returncode == 1, (
+        'A cleanly merged rewritten file needs review, so the status should be 1:\n'
+        f'{result.stdout}'
+    )
+    assert 'merged without a conflict' in result.stdout and 'README.rst' in result.stdout, \
+        f'The report should list README.rst for review:\n{result.stdout}'
+
+
 def test_up_to_date(repo, fake_test_root):
     result = _sync(repo, fake_test_root)
     assert result.returncode == 0, 'An up-to-date checkout is not an error'
