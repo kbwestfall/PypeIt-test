@@ -171,7 +171,7 @@ def test_lris_blue_pypeit_overwrite():
     # Reset path
     _file_path = str(pypeitFile.file_paths[0])
     istr = _file_path.find('RAW_DATA')
-    pypeitFile.file_paths = [pypeit_dev / _file_path[istr:]]
+    pypeitFile.file_paths = [paths.root_dir() / _file_path[istr:]]
     data_files = pypeitFile.filenames
 
     # Read the fits table with and without the user data
