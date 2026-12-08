@@ -1,0 +1,119 @@
+# Template for a dataset's configuration.
+#
+# To add a dataset, copy this file to tests/datasets/<instrument>/<setup>/dataset.toml,
+# put the dataset's input files (.pypeit, .sens, .flux, ...) in the same directory, and
+# edit the copy: set instrument and setup, uncomment the steps the dataset runs, and
+# delete the rest.  Check it with `pypeit_test validate`.  See README.rst in this
+# directory, and src/pypeit_test/config.py for the schema.
+#
+# Each step is one table, written [[kind]]; a kind can appear more than once (e.g.
+# several [[ql]] runs).  The steps run in the order of the kinds below, whatever their
+# order in the file, and steps of one kind in the order they appear.  Keys marked
+# "optional" can be left out.  Every step also accepts an optional
+#     after = ["<kind>", ...]
+# naming other step kinds of this dataset that must run first.
+#
+# Input files are named by file name only; they must be in the dataset's directory.
+# Glob patterns for reduction products (spec1d files, etc.) are relative to the
+# directory with the reduction's products.
+#
+# A dataset with no [[reduce]] is data-only: it registers raw data used only by its
+# unit/ tests, and can have no other steps.
+
+instrument = "shane_kast_blue"   # the instrument name; must match the directory name
+setup = "600_4310_d55"           # the setup name; must match the directory name
+# raw = "shane_kast_blue/600_4310_d55"   # optional: the raw data, relative to RAW_DATA;
+#                                        # defaults to <instrument>/<setup>
+# tags = ["longslit", "optical"]         # optional: labels for selecting datasets
+
+# ---- PREP ---------------------------------------------------------------------------
+
+# Run pypeit_setup to write the .pypeit file.  At most one.  With it, a [[reduce]]
+# uses that file and doesn't set pypeit_file (except a standards reduction).
+# [[pypeit_setup]]
+
+# ---- REDUCE -------------------------------------------------------------------------
+
+# Run pypeit_run_to_calibstep for each calibration step, frame and detector.
+# [[calib_step_by_step]]
+# files = ["b24.fits.gz"]          # the science frames
+# detectors = ["1"]                # detectors or mosaics, as passed to --det, e.g. "(1,5)"
+
+# Run run_pypeit.  The usual dataset has one; extra ones may follow.
+# [[reduce]]
+# pypeit_file = "shane_kast_blue_600_4310_d55.pypeit"   # required unless [[pypeit_setup]]
+# std = false                      # optional: the standard stars' reduction, with its
+#                                  # own pypeit_file
+# calib_only = false               # optional: only the calibrations (run_pypeit -c)
+# ignore_calibs = false            # optional: ignore existing calibrations (run_pypeit -m)
+
+# Reduce again with run_pypeit --ncpu, to compare with the serial reduction.
+# [[ncpu]]
+# ncpu = 2                         # optional: the number of processes, at least 2
+
+# Run pypeit_reduce_by_step for each reduction step, frame and detector.
+# [[step_by_step]]
+# files = ["b24.fits.gz", "b27.fits.gz"]   # the science frames
+# detectors = ["1"]                # detectors or mosaics, as passed to --det
+
+# ---- AFTERBURN ----------------------------------------------------------------------
+
+# Run pypeit_sensfunc.
+# [[sensfunc]]
+# std_file = "Science/spec1d_*b24-Feige66*.fits"   # glob for the standard's spec1d file(s)
+# sens_file = "shane_kast_blue_600_4310_d55.sens"  # optional: the .sens file
+
+# Run pypeit_flux_setup.
+# [[flux_setup]]
+
+# Run pypeit_flux_calib.
+# [[flux]]
+# file = "shane_kast_blue_600_4310_d55.flux"       # the .flux file
+
+# Run pypeit_multislit_flexure.
+# [[flexure]]
+# file = "keck_deimos_830g_m_8500.flex"            # the .flex file
+
+# Run pypeit_collate_1d.
+# [[collate1d]]
+# files = ["Science/spec1d_*DE.20100913.22358*.fits"]   # globs for the spec1d files
+# options = { "--refframe" = "heliocentric", "--flux" = true }
+#                                  # optional: further options, in order; true gives a
+#                                  # flag with no value
+
+# Run pypeit_coadd_1dspec.
+# [[coadd1d]]
+# file = "shane_kast_blue_600_4310_d55.coadd1d"    # the .coadd1d file
+
+# Run pypeit_coadd_2dspec.
+# [[coadd2d]]
+# file = "gemini_gnirs_echelle_32_sb_sxd.coadd2d"  # the .coadd2d file
+
+# Run pypeit_setup_datacube for one target.
+# [[datacube_setup]]
+# target = "gd50"                  # the target name
+
+# Run pypeit_coadd_datacube for a target set up by [[datacube_setup]].
+# [[datacube_coadd]]
+# target = "gd50"
+
+# Run pypeit_extract_datacube for a target coadded by [[datacube_coadd]].
+# [[datacube_extract]]
+# target = "gd50"
+
+# Run pypeit_tellfit.
+# [[tellfit]]
+# coadd_file = "pisco_coadd.fits"  # the coadded spectrum, relative to the products
+# file = "gemini_gnirs_echelle_32_sb_sxd.tell"     # the .tell file
+
+# ---- QL -----------------------------------------------------------------------------
+
+# Run pypeit_ql.
+# [[ql]]
+# files = ["b1.fits.gz", "b10.fits.gz", "b27.fits.gz"]   # the raw frames
+# name = "cooked"                  # optional: output goes to QL_<name> (QL without one);
+#                                  # each [[ql]] of a dataset needs a different name
+# options = { "--setup_calib_dir" = "{calib_dir}", "--boxcar_radius" = 2.0 }
+#                                  # optional: further options, in order; true gives a
+#                                  # flag with no value; {calib_dir} is the reduction's
+#                                  # calibrations, {archive_calib_dir} the archived ones

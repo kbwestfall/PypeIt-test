@@ -1,6 +1,10 @@
 """
 Tests of the dataset configuration (``pypeit_test.config``), on synthetic datasets.
 """
+import dataclasses
+import re
+import tomllib
+
 import pytest
 
 from pypeit_test import config
@@ -227,3 +231,26 @@ def test_run_validation(tmp_path, monkeypatch, capsys):
     assert runner.run_validation() == 1, 'An invalid dataset should fail validation'
     assert 'unknown key or step kind "bogus"' in capsys.readouterr().out, \
         'Each problem should be printed'
+
+
+def test_template_covers_the_schema():
+    # The template shows every step kind and key, commented out.  Uncommenting the lines
+    # that start a table or set a key must give TOML whose kinds and keys are exactly the
+    # schema's, so the template can't drift from config.py.
+    template = paths.tests_dir() / 'templates' / 'dataset.toml'
+    lines = template.read_text().splitlines()
+    example = re.compile(r'^# (\[\[[a-z0-9_]+\]\]|[a-z_]+ = )')
+    text = '\n'.join(line[2:] if example.match(line) else line for line in lines)
+    data = tomllib.loads(text)
+
+    classes = config.step_classes()
+    top_level = {'instrument', 'setup', 'raw', 'tags'}
+    assert set(data) - top_level == set(classes), \
+        'The template should show every step kind, and no others'
+    assert top_level <= set(data), 'The template should show every top-level key'
+    for kind, cls in classes.items():
+        shown = set().union(*(set(table) for table in data[kind]))
+        expected = {f.name for f in dataclasses.fields(cls)} - {'after'}
+        assert shown == expected, \
+            f'The template should show exactly the keys of [[{kind}]]: {sorted(expected)}'
+    assert 'after = [' in template.read_text(), 'The template should describe "after"'

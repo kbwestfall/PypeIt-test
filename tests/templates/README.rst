@@ -1,0 +1,80 @@
+Dataset templates
+=================
+
+A dataset is one instrument setup with its own directory,
+``tests/datasets/<instrument>/<setup>/``, holding:
+
+- ``dataset.toml``: the dataset's configuration;
+- its input files: ``.pypeit``, ``.sens``, ``.flux``, ``.coadd1d``, ``.coadd2d``,
+  ``.tell`` and ``.flex`` files, as its steps need;
+- ``unit/``: tests that need only the dataset's raw data;
+- ``vet/``: tests that check the dataset's reduction products.
+
+To add a dataset:
+
+1. Put its raw data in ``$PYPEIT_TST/RAW_DATA/<instrument>/<setup>/`` (and on the
+   shared Google Drive).
+2. Create ``tests/datasets/<instrument>/<setup>/``, copy ``dataset.toml`` from this
+   directory into it, and edit it as its comments describe.
+3. Add the input files its steps name.
+4. Run ``pypeit_test validate``.
+
+Until the cut-over from ``PypeIt-development-suite``, the datasets defined in
+``src/pypeit_test/registry.py`` are generated from it: their ``dataset.toml`` files are
+rewritten by the converter and must not be edited by hand.  A dataset added only in
+``PypeIt-test`` is written by hand from this template.
+
+Starter files for ``unit/`` and ``vet/`` tests will be added here once the ``dataset``
+fixture and the shared helpers exist (Phase 5 of the restructure plan).
+
+Conventional test file names
+----------------------------
+
+Each test file in ``unit/`` and ``vet/`` covers one topic, and the usual names below
+keep datasets consistent and let one topic be run across datasets by path, e.g.
+``pytest tests/datasets/*/*/vet/test_wavelengths.py``.  The names are a convention, not
+a rule: ``pypeit_test validate`` doesn't check them, and a dataset can have whatever
+other tests it needs.  The list mirrors the topic files of ``tests/unit/`` and
+``tests/vet/``, and is updated as those tests are migrated.
+
+``unit/``:
+
+======================== =================================================================
+File                     Topic
+======================== =================================================================
+test_load_images.py      Reading and processing raw frames
+test_buildimage.py       Combining frames into calibration images
+test_frametype.py        Frame typing
+test_metadata.py         Frame metadata and the ``fitstbl``
+test_setups.py           ``pypeit_setup`` and configuration identification
+test_calibrations.py     Calibration association and processing
+test_slitmask.py         Slit-mask design and matching
+test_spectrographs.py    Spectrograph-specific behavior on the dataset's raw files
+test_scripts.py          PypeIt scripts run on the raw data
+======================== =================================================================
+
+``vet/``:
+
+======================== =================================================================
+File                     Topic
+======================== =================================================================
+test_wavelengths.py      Wavelength calibration
+test_wavetilts.py        Wavelength tilts
+test_edgetrace.py        Slit-edge tracing
+test_scattlight.py       Scattered light
+test_findobj.py          Object finding
+test_skysub.py           Sky subtraction
+test_extraction.py       Extraction
+test_flexure.py          Flexure correction
+test_sensfunc.py         Sensitivity functions
+test_fluxing.py          Flux calibration
+test_coadd1d.py          1D coadds
+test_coadd2d.py          2D coadds
+test_collate1d.py        ``pypeit_collate_1d``
+test_datacube.py         Datacubes
+test_telluric.py         Telluric correction
+test_quicklook.py        Quick-look reductions
+test_step_by_step.py     The step-by-step reductions
+test_ncpu.py             Serial and ``--ncpu`` reductions agree
+test_scripts.py          PypeIt scripts run on the reduction products
+======================== =================================================================
