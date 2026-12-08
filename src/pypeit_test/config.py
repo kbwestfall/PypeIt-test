@@ -360,11 +360,11 @@ class QuickLookStep(Step):
 
     Parameters
     ----------
-    files : list of str
-        The raw frames to reduce.
     name : str, optional
         Distinguishes the dataset's QL runs; the output goes to ``QL_<name>`` (or
         ``QL`` without a name).
+    files : list of str
+        The raw frames to reduce.
     options : dict, optional
         Further command-line options, in order.  A value of ``true`` gives the
         option alone (a flag); any other value is passed after the option.  The
@@ -374,8 +374,8 @@ class QuickLookStep(Step):
     """
     kind = 'ql'
     stage = 'QL'
-    files: list[str]
     name: str | None = None
+    files: list[str]
     options: dict[str, str | int | float | bool] = dataclasses.field(default_factory=dict)
 
 

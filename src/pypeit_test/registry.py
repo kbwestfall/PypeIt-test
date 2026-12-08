@@ -569,3 +569,24 @@ all_tests = [{'factory': pypeit_tests.PypeItSetupTest,
               'type':    TestPhase.QL,
               'setups':  _quick_look},
              ]
+
+
+def raw_dir_name(instrument):
+    """
+    Return the name of an instrument's directory in ``RAW_DATA``.
+
+    This is the instrument name, except for the instruments in ``_raw_data_dirs``
+    that share a raw-data directory.
+
+    Parameters
+    ----------
+    instrument : str
+        The instrument name, as in ``all_setups``.
+
+    Returns
+    -------
+    str
+        The directory name, so the raw data of a setup is in
+        ``RAW_DATA/<raw_dir_name(instrument)>/<setup>``.
+    """
+    return _raw_data_dirs.get(instrument, instrument)

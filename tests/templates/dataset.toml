@@ -110,9 +110,9 @@ setup = "600_4310_d55"           # the setup name; must match the directory name
 
 # Run pypeit_ql.
 # [[ql]]
-# files = ["b1.fits.gz", "b10.fits.gz", "b27.fits.gz"]   # the raw frames
 # name = "cooked"                  # optional: output goes to QL_<name> (QL without one);
 #                                  # each [[ql]] of a dataset needs a different name
+# files = ["b1.fits.gz", "b10.fits.gz", "b27.fits.gz"]   # the raw frames
 # options = { "--setup_calib_dir" = "{calib_dir}", "--boxcar_radius" = 2.0 }
 #                                  # optional: further options, in order; true gives a
 #                                  # flag with no value; {calib_dir} is the reduction's

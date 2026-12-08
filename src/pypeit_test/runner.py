@@ -729,7 +729,8 @@ def parser(options=None):
     parser.add_argument('tests', type=str, nargs='+', default=None,
                         help='Which test types to run. Options are:  '
                              'pypeit_tests, unit, reduce, afterburn, ql, vet, or all. Use list to show all supported instruments and setups.  '
-                             'Use validate to check every dataset.toml and the input files it names, without running anything or needing raw data.')
+                             'Use validate to check every dataset.toml and the input files '
+                             'it names, without running anything or needing raw data.')
     parser.add_argument('-o', '--outputdir', type=str, default='REDUX_OUT',
                         help='Output folder.')
     parser.add_argument('-i', '--instruments', type=str, nargs='+', 
