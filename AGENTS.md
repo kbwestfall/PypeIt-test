@@ -73,7 +73,8 @@ coverage, performance statistics, parallel and headless testing, and running on
 Nautilus.  Read it before running or changing the tests.
 
 **Keep `README.rst` consistent with the code.**  Any change to the test
-framework (`src/pypeit_test/`, `tests/vet/conftest.py`, `nautilus/gen_kube_devsuite`,
+framework (`src/pypeit_test/`, `tests/conftest.py`, `tests/vet/conftest.py`,
+`nautilus/gen_kube_devsuite`,
 `tools/source_headless_test.sh`, etc.) must be verified against `README.rst`, and the
 README updated in the same change if it no longer matches; e.g., the `pypeit_test -h`
 listing must match the current output of `pypeit_test -h`.
@@ -104,15 +105,26 @@ listing must match the current output of `pypeit_test -h`.
     expansion, the per-dataset jobs and their `test_state.json`, the pytest stages
     (read from JUnit XML), and reporting; also `pypeit_test plan`.
   - `timings.py` — `timings.json` and `pypeit_test timings`.
+  - `plugin.py` — the pytest plugin for the tests in the dataset directories, loaded
+    by `tests/conftest.py`: the `dataset` fixture (a `DatasetContext`), the
+    `--redux_out` and `--steps` options, the `requires_steps` marker, and the rule
+    that `vet` directories are collected only with `--redux_out`.
+  - `helpers/` — logic shared by the tests of more than one dataset, by topic
+    (`images.py`, `setups.py`, `quicklook.py`, `step_by_step.py`, …).  Each helper
+    module has a harness test module, `tests/test_helpers_<topic>.py`, that shows its
+    checks pass *and* fail.
   - `runner.py` — the `pypeit_test` command: argument parsing, and the old engine's
     orchestration, threading and reporting.  The two engines run side by side until
     the new one is the default (the plan's Phase 9).
   - `paths.py` — the one place the test-suite paths are defined.
-  - `tests/` — the harness's own tests, which need no raw data and run in CI.
+  - `tests/` — the harness's own tests, which need no raw data and run in CI;
+    `tests/synthetic.py` builds synthetic PypeIt products and datasets for them.
 - **`tests/`** — the PypeIt tests and their inputs:
-  - `datasets/<instrument>/<setup>/` — one directory per dataset: its `dataset.toml`
-    and its input files (`.pypeit`, `.sens`, `.flux`, `.coadd1d`, `.coadd2d`, `.tell`,
-    `.flex`).  A directory without a `dataset.toml` is not a dataset and is ignored.
+  - `conftest.py` — loads `pypeit_test.plugin`.
+  - `datasets/<instrument>/<setup>/` — one directory per dataset: its `dataset.toml`,
+    its input files (`.pypeit`, `.sens`, `.flux`, `.coadd1d`, `.coadd2d`, `.tell`,
+    `.flex`), and its own tests, in `unit/` (raw data only) and `vet/` (reduction
+    products).  A directory without a `dataset.toml` is not a dataset and is ignored.
     Only datasets with `development_test = true` are in the development tests (full
     runs, `-i`, bare `-s`); the others are examples for users, run only when named as
     `-s <instrument>/<setup>`.  Every dataset's raw data must be hosted with
@@ -121,13 +133,14 @@ listing must match the current output of `pypeit_test -h`.
   - `input_files/<kind>/` — input files of setups that aren't registered datasets yet,
     read directly by some unit and vet tests; they move into data-only datasets as
     those tests are migrated.
-  - `templates/` — the template `dataset.toml`, and a README with the conventional
-    test file names.
-  - `unit/` — pytest tests needing `RAW_DATA` (calibrations, metadata, frame
-    typing, mosaics, telluric, setup GUI, scripts, …).
-  - `vet/` — pytest tests that vet reduction products (coadd2d, datacube, echelle,
-    edgetrace, extraction, flexure, flux, sensfunc, skysub, wavelengths,
-    wavetilts, …); `vet/files/` holds reference/fixture data.
+  - `templates/` — the template `dataset.toml`, starter unit and vet test files, and a
+    README on writing a dataset's tests, with the conventional test file names.
+  - `unit/`, `vet/` — the tests not yet moved into the dataset directories (pytest
+    tests needing `RAW_DATA`, and tests that vet reduction products; `vet/files/`
+    holds reference data).  They run only under the old engine, and empty out as the
+    migration proceeds (the plan's Phases 6 and 7).
+  - `MIGRATION.md` — the migration ledger: where each test from `unit/` and `vet/`
+    went.  Update it whenever a test moves.
 - **`RAW_DATA/`** (not committed) — raw frames organized as
   `RAW_DATA/<instrument>/<setup>/`, e.g. `RAW_DATA/shane_kast_blue/600_4310_d55/`.
 - **`tools/`** — scripts run from a checkout: `build_ql_calibs` (build Quick-Look
@@ -188,8 +201,9 @@ also how an example dataset, outside the development tests, is added: leave out
 - **A new spectrograph, or a new mode of an existing one**: add a test-suite
   setup (see "Adding to the test suite" above).
 - **A renamed or removed PypeIt script, option, or API**: update the callers in
-  `src/pypeit_test/pypeit_tests.py`, `src/pypeit_test/steps.py`, `tests/unit/`, and
-  `tests/vet/`.
+  `src/pypeit_test/pypeit_tests.py`, `src/pypeit_test/steps.py`,
+  `src/pypeit_test/helpers/`, the dataset directories' `unit/` and `vet/` tests,
+  `tests/unit/`, and `tests/vet/`.
 
 ## Coding Conventions
 
@@ -220,6 +234,15 @@ with these exceptions:
 - **Tests are plain module-level functions**, not `TestX` classes.
 - **Tests are deterministic**: random-number generators use fixed seeds.
 - **Every `assert` carries a message describing the expected behavior.**
+- **A dataset's tests use its `dataset` fixture**, and data from that dataset only:
+  its raw data, its products (looked up with `find_one`/`find_all`/`product`, by
+  pattern, never by index into a glob or by a time-stamped name), and its scratch
+  directory, which is where they write anything.  A vet file names the steps it checks
+  with `requires_steps`.  See `tests/templates/README.rst`.
+- **Moving a test** into a dataset directory: give it the conventional topic file
+  name, put logic used by more than one dataset in `src/pypeit_test/helpers/` (with
+  harness tests), remove it from `tests/unit/` or `tests/vet/` (keeping the other
+  datasets' part of a split test), and record it in `tests/MIGRATION.md`.
 - **Paths come from `pypeit_test.paths`**, never from the environment variable
   directly.  Import the module (`from pypeit_test import paths`), not its functions,
   so that pytest never collects a helper as a test.

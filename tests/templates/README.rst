@@ -31,8 +31,36 @@ Until the cut-over from ``PypeIt-development-suite``, the datasets defined in
 rewritten by the converter and must not be edited by hand.  A dataset added only in
 ``PypeIt-test`` is written by hand from this template.
 
-Starter files for ``unit/`` and ``vet/`` tests will be added here once the ``dataset``
-fixture and the shared helpers exist (Phase 5 of the restructure plan).
+Writing the tests
+-----------------
+
+Copy ``unit_example.py`` into the dataset's ``unit/`` directory and ``vet_example.py``
+into its ``vet/`` directory, renamed to the topic they test (see below), and adapt them.
+(Their names here don't start with ``test_``, so pytest doesn't collect them.)  Every
+test that uses the dataset's files takes the ``dataset`` fixture, a
+``pypeit_test.plugin.DatasetContext``:
+
+- ``dataset.raw_dir``, ``dataset.raw_file(name)``: the raw data;
+- ``dataset.workdir``: the dataset's output directory, ``<redux_out>/<instrument>/<setup>``
+  (vet tests only);
+- ``dataset.products_dir``: where the reduction products are; ``workdir``, or
+  ``workdir/<instrument>_A`` for a dataset that runs ``pypeit_setup``;
+- ``dataset.product(name)``, ``dataset.find_one(pattern)``,
+  ``dataset.find_all(pattern)``: products, failing clearly if a file is missing or if
+  the wrong number of files match a pattern.  Use patterns rather than full names with
+  time stamps, and ``find_one`` rather than an index into a list of files;
+- ``dataset.scratch``, ``dataset.copy_to_scratch(path)``: an empty directory for
+  anything the test writes.  A test never writes into the raw data or the products.
+
+The helpers only accept paths inside the dataset's raw-data, output and scratch
+directories: each test uses its own dataset's data only.
+
+A vet file names the steps whose products it checks with a ``requires_steps`` marker
+(without one, it checks the reduction); its tests are skipped if one of those steps did
+not succeed.  Logic that more than one dataset uses belongs in
+``src/pypeit_test/helpers/``, with its own harness tests; the expected values and
+thresholds stay in the dataset's tests.  Every ``assert`` carries a message that says
+what was expected.
 
 Conventional test file names
 ----------------------------
@@ -58,6 +86,10 @@ test_calibrations.py     Calibration association and processing
 test_slitmask.py         Slit-mask design and matching
 test_spectrographs.py    Spectrograph-specific behavior on the dataset's raw files
 test_scripts.py          PypeIt scripts run on the raw data
+test_quicklook.py        ``pypeit_ql`` on the raw data
+test_input_files.py      Reading PypeIt input files
+test_setup_gui.py        The setup GUI
+test_dashboard_model.py  The PypeIt Dashboard
 ======================== =================================================================
 
 ``vet/``:
@@ -84,4 +116,5 @@ test_quicklook.py        Quick-look reductions
 test_step_by_step.py     The step-by-step reductions
 test_ncpu.py             Serial and ``--ncpu`` reductions agree
 test_scripts.py          PypeIt scripts run on the reduction products
+test_specutils.py        Reading the products with ``specutils``
 ======================== =================================================================

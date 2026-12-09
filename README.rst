@@ -130,11 +130,11 @@ All of the supported test test types are shown in the table below.
 Test Type     Description
 ============= ==============================================================================================================
 pypeit_tests  Runs the pytest tests installed with PypeIt in pypeit/tests. These tests are self contained and can run in CI.
-unit          Runs the pytest tests in $PYPEIT_TST/tests/unit. These tests require the RAW_DATA directory.
+unit          Runs the pytest tests that need only raw data: ``tests/unit`` (old engine), or each dataset's ``unit/`` (new engine).
 reduce        Runs the reduction tests that call run_pypeit directly.
 afterburn     Runs the PypeIt tests that directly call PypeIt post-reduction tools (e.g. flux calibration, coadding, etc). ``after`` is accepted as an alias.
 ql            Runs the Quick Look tests.
-vet           Runs the pytest tests that verify the results from earlier PypeIt tests.
+vet           Runs the pytest tests that check the products of earlier steps: ``tests/vet`` (old engine), or each dataset's ``vet/`` (new engine).
 all           Runs all of the above, in the order listed above; later test types depend on the results of earlier ones.
 list          This does not run any tests, instead it lists all of the supported instruments and setups. (See below).
 validate      This does not run any tests, instead it checks every ``tests/datasets/<instrument>/<setup>/dataset.toml`` and parses the input files it names. It needs no raw data, and exits with status 1 if it finds any problem. Warnings PypeIt logs while reading the files are counted; ``-v`` lists them.
@@ -150,28 +150,46 @@ pytest run that collects no tests counts as failed.
 Running Unit and Vet tests separately
 -------------------------------------
 
-The unit and vet tests can also be run directly using pytest. For example:
+The unit and vet tests can also be run directly using pytest.  They are being moved
+into the dataset directories, as ``tests/datasets/<instrument>/<setup>/unit/`` and
+``vet/``; the ones not yet moved are in ``tests/unit`` and ``tests/vet``.  Where each
+moved test went is listed in ``tests/MIGRATION.md``.
+
+- **Unit tests** need only the dataset's raw data.  Plain ``pytest``, run at the top
+  level, runs every unit test (and no harness tests): those of every dataset, and
+  ``tests/unit``.  It needs all of ``RAW_DATA``: a dataset's unit tests fail, naming the
+  missing directory, if its raw data is missing.  To run some, select them by path.
+- **Vet tests** check the products of an earlier run, so they need ``--redux_out``,
+  the run's output directory.  Without it, directories named ``vet`` are not
+  collected.
 
 .. code-block:: console
 
     $ cd $PYPEIT_TST
 
     # Run all unit tests
-    $ pytest tests/unit
+    $ pytest
 
-    # Run all vet tests
-    $ pytest tests/vet
+    # Run the unit tests of one dataset
+    $ pytest tests/datasets/shane_kast_blue/600_4310_d55/unit
 
-    # Run the script tests in both tests/unit and tests/vet
-    $ pytest tests/unit/test_scripts.py tests/vet/test_scripts.py
+    # Run the vet tests of one dataset, on the products of a run of the new engine
+    $ pytest tests/datasets/shane_kast_blue/600_4310_d55/vet --redux_out REDUX_OUT
 
-The vet tests check the products of earlier ``reduce`` and ``afterburn`` runs.
-By default they look for them in ``$PYPEIT_TST/REDUX_OUT``; use the
-``--redux_out`` option to point them elsewhere:
+    # Run all vet tests not yet moved, on the products of a run of the old engine
+    $ pytest tests/vet --redux_out REDUX_OUT
 
-.. code-block:: console
+A dataset's vet test is skipped, with the reason, if a step whose products it checks did
+not succeed according to the dataset's ``test_state.json`` (written by the new engine),
+so a failure is reported once, at the step.  A vet file names those steps with a
+marker, e.g. ``pytestmark = pytest.mark.requires_steps('sensfunc', 'flux')``; a file
+without one checks the reduction (``reduce``).  ``--steps flux`` selects only the vet
+tests that depend on the named step kinds.
 
-    $ pytest tests/vet --redux_out /path/to/REDUX_OUT
+The tests of a dataset use its ``dataset`` fixture, which gives them their dataset's
+raw-data and output directories, file lookups that fail clearly when the wrong number of
+files match, and a scratch directory for anything they write.  See
+``tests/templates/README.rst`` for how to write them.
 
 See the `pytest docs <https://docs.pytest.org/>`__ for more information on running pytest.
 
@@ -223,9 +241,10 @@ the same steps, from the same input files, into the same output directories.
 **How it runs.**  Each dataset (one instrument setup, configured by its
 ``tests/datasets/<instrument>/<setup>/dataset.toml``) is an independent job, and ``-t``
 jobs run at once, the slowest first.  A job runs the dataset's own ``unit/`` tests (if
-it has any), its steps in dependency order, and its own ``vet/`` tests.  The
-not-yet-migrated ``tests/unit`` and ``tests/vet``, and PypeIt's own tests
-(``pypeit_tests``), run once, before and after the jobs, as before.
+it has any), its steps in dependency order, and its own ``vet/`` tests.  PypeIt's own
+tests (``pypeit_tests``) run once, before the jobs.  The tests not yet moved into the
+dataset directories, in ``tests/unit`` and ``tests/vet``, run only under the old
+engine.
 
 - A step that fails skips only the steps that need its products; the dataset's other
   steps still run.  (The old engine skips everything after the first failure.)
@@ -244,8 +263,8 @@ not-yet-migrated ``tests/unit`` and ``tests/vet``, and PypeIt's own tests
   runs;
 - ``pytest/``: the JUnit XML results and the console output of its pytest runs.
 
-The run's own log is ``<outputdir>/pypeit_test.log``, and the global pytest runs
-write to ``<outputdir>/pytest/``.  The quick-look calibrations that
+The run's own log is ``<outputdir>/pypeit_test.log``, and the global pytest run
+(``pypeit_tests``) writes to ``<outputdir>/pytest/``.  The quick-look calibrations that
 ``tools/build_ql_calibs`` builds go to the dataset's own ``QL_CALIB`` directory,
 not a shared ``<outputdir>/QL_CALIB``.
 
@@ -276,15 +295,16 @@ Reports mark a dataset outside the development tests "(not in development tests)
 
 - ``--steps sensfunc,flux`` runs only steps of those kinds, plus the steps they need
   (e.g. the reduction and ``sensfunc`` for ``flux``).  The kinds must belong to the
-  requested test types.
+  requested test types.  It runs no unit tests, and only the vet tests that depend on
+  those kinds (see `Running Unit and Vet tests separately`_).
 - ``--reuse`` skips a needed (not named) step if ``test_state.json`` records a success
   with the same PypeIt version and the same inputs (its ``dataset.toml`` table, input
   files, and raw-file names and sizes), and its products still exist.  So this reruns
-  only the flux calibration of one dataset:
+  only the flux calibration of one dataset, and its vet tests:
 
   .. code-block:: console
 
-      $ pypeit_test afterburn --engine new --steps flux --reuse -s gemini_gmos/GS_HAM_R400_860
+      $ pypeit_test afterburn vet --engine new --steps flux --reuse -s shane_kast_blue/600_4310_d55
 
 - ``--no-deps`` runs exactly the named kinds, on whatever products exist.
 
