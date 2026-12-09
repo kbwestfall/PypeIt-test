@@ -12,6 +12,7 @@ import pytest
 
 from pypeit_test import registry
 from pypeit_test import setups
+from pypeit_test.tests import synthetic
 
 pytest_plugins = ['pytester']
 
@@ -99,3 +100,18 @@ def fake_test_root(tmp_path, monkeypatch):
     monkeypatch.setattr(psutil, 'Process', FakeProcess)
     return tmp_path
 
+
+@pytest.fixture
+def fake_dataset(tmp_path, monkeypatch):
+    """
+    A synthetic dataset, ``shane_kast_blue/fake``, with ``PYPEIT_TST`` pointing to its
+    checkout in ``tmp_path``.
+
+    Returns
+    -------
+    pypeit_test.plugin.DatasetContext
+        The dataset's context, with empty raw-data, output and scratch directories
+        (see :func:`pypeit_test.tests.synthetic.make_dataset_context`).
+    """
+    monkeypatch.setenv('PYPEIT_TST', str(tmp_path))
+    return synthetic.make_dataset_context(tmp_path)
