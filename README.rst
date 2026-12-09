@@ -138,6 +138,8 @@ vet           Runs the pytest tests that verify the results from earlier PypeIt 
 all           Runs all of the above, in the order listed above; later test types depend on the results of earlier ones.
 list          This does not run any tests, instead it lists all of the supported instruments and setups. (See below).
 validate      This does not run any tests, instead it checks every ``tests/datasets/<instrument>/<setup>/dataset.toml`` and parses the input files it names. It needs no raw data, and exits with status 1 if it finds any problem. Warnings PypeIt logs while reading the files are counted; ``-v`` lists them.
+plan          This does not run any tests, instead it shows what the new engine would run for the test types and selection that follow it, and the raw directories needed; ``--json`` prints it as JSON. (See `The new engine`_.)
+timings       This does not run any tests, instead it compares the timings a run measured with the authoritative ``timings.json``. It takes its own options; see ``pypeit_test timings -h``. (See `The new engine`_.)
 ============= ==============================================================================================================
 
 ``pypeit_test`` exits with status 0 only if every requested test passed.
@@ -206,6 +208,110 @@ an instrument or by using a ``/`` between instrument and setup name. For example
     $ pypeit_test reduce -s shane_kast_blue/600_4310_d55 shane_kast_red/600_7500_d57
 
 Run ``pypeit_test list`` to see a list of all supported instruments and setups.
+
+The new engine
+--------------
+
+``pypeit_test`` has two engines.  The old one is the default until the new one has
+been shown to reproduce its results; ``--engine new`` selects the new one.  Both run
+the same steps, from the same input files, into the same output directories.
+
+.. code-block:: console
+
+    $ pypeit_test reduce afterburn ql --engine new -t 4 -i shane_kast_blue
+
+**How it runs.**  Each dataset (one instrument setup, configured by its
+``tests/datasets/<instrument>/<setup>/dataset.toml``) is an independent job, and ``-t``
+jobs run at once, the slowest first.  A job runs the dataset's own ``unit/`` tests (if
+it has any), its steps in dependency order, and its own ``vet/`` tests.  The
+not-yet-migrated ``tests/unit`` and ``tests/vet``, and PypeIt's own tests
+(``pypeit_tests``), run once, before and after the jobs, as before.
+
+- A step that fails skips only the steps that need its products; the dataset's other
+  steps still run.  (The old engine skips everything after the first failure.)
+- A step also fails if it exits with status 0 but doesn't write the products it should
+  (e.g. ``run_pypeit`` without a ``spec2d`` file).
+- A dataset whose raw data or input files are missing is not run, and counts as one
+  failure; the other datasets still run.
+- The exit status is the number of failed steps, plus failed pytest tests, plus
+  datasets that couldn't run, capped at 255.
+
+**Where things go.**  For each dataset, in ``<outputdir>/<instrument>/<setup>/``:
+
+- ``logs/<step>.log``: each step's log (several for a step that runs several
+  commands);
+- ``test_state.json``: the latest result of each step and pytest stage, kept across
+  runs;
+- ``pytest/``: the JUnit XML results and the console output of its pytest runs.
+
+The run's own log is ``<outputdir>/pypeit_test.log``, and the global pytest runs
+write to ``<outputdir>/pytest/``.  The quick-look calibrations that
+``tools/build_ql_calibs`` builds go to the dataset's own ``QL_CALIB`` directory,
+not a shared ``<outputdir>/QL_CALIB``.
+
+**Selecting datasets.**  The rules of ``-i`` and ``-s`` are strict:
+
+- ``-i`` selects all the datasets of each instrument; an unknown instrument is an
+  error.
+- ``-s instrument/setup`` selects that dataset; an unknown one is an error.
+- ``-s setup`` (no instrument) selects the datasets of that name across all
+  instruments, or among the ``-i`` instruments if given.  A name that matches nothing is
+  an error, as is an ``-i`` instrument that has none of the named setups.
+
+**Selecting steps.**
+
+- ``--steps sensfunc,flux`` runs only steps of those kinds, plus the steps they need
+  (e.g. the reduction and ``sensfunc`` for ``flux``).  The kinds must belong to the
+  requested test types.
+- ``--reuse`` skips a needed (not named) step if ``test_state.json`` records a success
+  with the same PypeIt version and the same inputs (its ``dataset.toml`` table, input
+  files, and raw-file names and sizes), and its products still exist.  So this reruns
+  only the flux calibration of one dataset:
+
+  .. code-block:: console
+
+      $ pypeit_test afterburn --engine new --steps flux --reuse -s gemini_gmos/GS_HAM_R400_860
+
+- ``--no-deps`` runs exactly the named kinds, on whatever products exist.
+
+**Seeing the plan.**  ``plan`` shows what a run would do, without running it:
+
+.. code-block:: console
+
+    $ pypeit_test plan reduce afterburn -i gemini_gmos
+    $ pypeit_test plan --json all
+
+**Datasets that aren't registered.**
+
+- ``--unregistered`` lets ``-s instrument/setup`` name a raw directory,
+  ``RAW_DATA/<instrument>/<setup>``, that has no ``dataset.toml``.  The instrument must
+  be a PypeIt spectrograph.  The dataset is set up with ``pypeit_setup``, which must find
+  exactly one configuration, and reduced; no other stages run for it.
+- ``--config path/to/<instrument>/<setup>/dataset.toml`` runs a dataset defined by a
+  ``dataset.toml`` kept outside ``tests/datasets``, with its input files beside it,
+  exactly like a registered one.  This is how to try out a dataset before adding it.
+
+Reports mark both kinds "(unregistered)", and they are left out of the timings.
+
+**Timings.**  ``timings.json``, at the top level of the repository, records each
+registered dataset's run time and disk use, as measured on Nautilus; the new engine
+uses it to start the slowest datasets first.  Every run writes an updated copy,
+``<outputdir>/timings.json``, with the values it measured for each dataset whose steps
+all ran and passed, and its report lists the significant differences.  To compare
+them again, with other thresholds:
+
+.. code-block:: console
+
+    $ pypeit_test timings REDUX_OUT/timings.json --relative 0.5
+
+A change is significant if it exceeds 25% *and* 2 minutes (run time) or 100 MiB (disk
+use).  The run never changes the authoritative copy; replacing it with an updated one,
+normally from a Nautilus run, is a decision for a pull request.
+
+**Options.**  The new engine accepts the same options as the old one, except
+``-p/--prep_only`` (use ``plan`` to see what would run, or ``--steps pypeit_setup`` to
+run only ``pypeit_setup``) and ``--debug`` (use ``-i shane_kast_blue``).  ``-q`` shows
+only warnings and errors.
 
 Test Reports
 ------------
@@ -497,6 +603,8 @@ Additional Options
     usage: pypeit_test [-h] [-o OUTPUTDIR] [-i INSTRUMENTS [INSTRUMENTS ...]]
                        [-s SETUPS [SETUPS ...]] [--debug] [-p] [-m] [-t THREADS]
                        [-q] [-v] [--coverage COVERAGE] [-r REPORT] [-c CSV] [-w]
+                       [--engine {old,new}] [--steps STEPS] [--reuse] [--no-deps]
+                       [--unregistered] [--config CONFIG [CONFIG ...]] [--json]
                        tests [tests ...]
 
     Run pypeit tests on a set of instruments. Typical call for testing pypeit when
@@ -514,7 +622,10 @@ Additional Options
                             show all supported instruments and setups. Use
                             validate to check every dataset.toml and the input
                             files it names, without running anything or needing
-                            raw data.
+                            raw data. Use plan, followed by test types, to show
+                            what the new engine would run, without running it. Use
+                            timings to compare a run's measured timings with the
+                            authoritative ones (see pypeit_test timings -h).
 
     options:
       -h, --help            show this help message and exit
@@ -550,3 +661,23 @@ Additional Options
                             None)
       -w, --show_warnings   Show warnings when running unit tests and vet tests.
                             (default: False)
+      --engine {old,new}    The engine that runs the tests. The new one runs each
+                            dataset as an independent job, and accepts the options
+                            below. (default: old)
+      --steps STEPS         New engine only: run only these step kinds (comma-
+                            separated, e.g. sensfunc,flux), plus the steps they
+                            require. (default: None)
+      --reuse               New engine only: skip a required step whose previous
+                            success, recorded in the dataset's test_state.json,
+                            used the same PypeIt version and inputs. (default:
+                            False)
+      --no-deps             New engine only: run exactly the --steps kinds, on
+                            whatever products exist. (default: False)
+      --unregistered        New engine only: let -s instr/setup name a raw
+                            directory that has no dataset.toml; it is set up with
+                            pypeit_setup and reduced. (default: False)
+      --config CONFIG [CONFIG ...]
+                            New engine only: also run the datasets defined by
+                            these dataset.toml files, kept outside tests/datasets.
+                            (default: None)
+      --json                With plan: print the plan as JSON. (default: False)

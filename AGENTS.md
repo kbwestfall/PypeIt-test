@@ -94,10 +94,19 @@ listing must match the current output of `pypeit_test -h`.
     checks.
   - `convert.py` — converts the registry into the dataset directories and checks that
     they agree (`python -m pypeit_test.convert`, or `--check`); removed at cut-over.
-  - `pypeit_tests.py` — the `PypeItTest` subclasses that launch each kind of
-    test as a child process; add a subclass here to define a new test type.
-  - `runner.py` — the `pypeit_test` command: argument parsing, orchestration,
-    threading, reporting.
+  - `pypeit_tests.py` — the old engine's `PypeItTest` subclasses that launch each
+    kind of test as a child process.
+  - `steps.py` — the new engine's steps: one class per PypeIt script, wrapping a
+    `dataset.toml` step table, with its requirements, inputs, commands and expected
+    outputs.  A new step kind needs a class here and a schema class in `config.py`
+    (and, until the cut-over, a `PypeItTest` subclass and registry entries).
+  - `engine.py` — the new engine (`pypeit_test --engine new`): dataset selection, plan
+    expansion, the per-dataset jobs and their `test_state.json`, the pytest stages
+    (read from JUnit XML), and reporting; also `pypeit_test plan`.
+  - `timings.py` — `timings.json` and `pypeit_test timings`.
+  - `runner.py` — the `pypeit_test` command: argument parsing, and the old engine's
+    orchestration, threading and reporting.  The two engines run side by side until
+    the new one is the default (the plan's Phase 9).
   - `paths.py` — the one place the test-suite paths are defined.
   - `tests/` — the harness's own tests, which need no raw data and run in CI.
 - **`tests/`** — the PypeIt tests and their inputs:
@@ -119,10 +128,16 @@ listing must match the current output of `pypeit_test -h`.
   `RAW_DATA/<instrument>/<setup>/`, e.g. `RAW_DATA/shane_kast_blue/600_4310_d55/`.
 - **`tools/`** — scripts run from a checkout: `build_ql_calibs` (build Quick-Look
   calibrations; writes to the directory given by the `QL_CALIB` environment variable,
-  or `./QL_CALIB` if it is not set), `source_headless_test.sh`, and `sync_devsuite`
+  or `./QL_CALIB` if it is not set; the new engine points it at the dataset's own
+  `<workdir>/QL_CALIB`), `source_headless_test.sh`, and `sync_devsuite`
   (merge the dev suite's `develop`; removed at cut-over).
-- **`test_priority_list`** — slowest→fastest setup ordering for parallel
-  scheduling; regenerated on a full passing run.
+- **`test_priority_list`** — the old engine's slowest→fastest setup ordering for
+  parallel scheduling; regenerated on a full passing run.
+- **`timings.json`** — the authoritative run time and disk use of each registered
+  dataset, as measured on Nautilus; the new engine orders the datasets by it.  A run
+  never changes it: each run writes an updated copy to `<outputdir>/timings.json`, and
+  replacing the committed copy is a decision for a pull request.  A dataset with no
+  entry runs last.
 - **`pypeit_syncraw`** — syncs `RAW_DATA` via rclone; its remotes are hard-coded per
   developer, so it only works for the developers it lists.
 - **`nautilus/`** — Kubernetes/Nautilus cluster job generation
@@ -149,7 +164,8 @@ To add a new instrument/setup or test (per the header docs in
 4. To add a wholly new *type* of test: add a `PypeItTest` subclass in
    `pypeit_tests.py`, create a setup dict for it, and register it in `all_tests`
    with its factory, phase, and setups.  The converter must also learn to express it
-   (a step class in `config.py` and a case in `convert.registry_step`).
+   (a step class in `config.py` and a case in `convert.registry_step`), and the new
+   engine to run it (a class in `steps.py`, listed in `steps.step_classes`).
 5. Run `python -m pypeit_test.convert` to regenerate the `dataset.toml` files, then
    `pypeit_test validate`.
 
@@ -166,7 +182,8 @@ by hand from `tests/templates/dataset.toml`; the converter leaves it alone.
 - **A new spectrograph, or a new mode of an existing one**: add a test-suite
   setup (see "Adding to the test suite" above).
 - **A renamed or removed PypeIt script, option, or API**: update the callers in
-  `src/pypeit_test/pypeit_tests.py`, `tests/unit/`, and `tests/vet/`.
+  `src/pypeit_test/pypeit_tests.py`, `src/pypeit_test/steps.py`, `tests/unit/`, and
+  `tests/vet/`.
 
 ## Coding Conventions
 
