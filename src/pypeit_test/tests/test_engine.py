@@ -515,6 +515,81 @@ def test_dataset_pytest_stages(suite, monkeypatch):
     assert f'FAILED {failed[0]}' in report.read_text(), 'the report should list the failed test'
 
 
+def test_steps_select_vet_tests(suite, monkeypatch):
+    # The real plugin, as loaded by tests/conftest.py of a checkout
+    _write(suite['root'] / 'pytest.ini', '[pytest]\naddopts = --import-mode=importlib\n')
+    _write(suite['root'] / 'tests' / 'conftest.py', "pytest_plugins = ['pypeit_test.plugin']\n")
+    dataset_dir = suite['root'] / 'tests' / 'datasets' / 'inst_a' / 'setup1'
+    _write(dataset_dir / 'unit' / 'test_raw.py', 'def test_raw(dataset):\n    pass\n')
+    _write(dataset_dir / 'vet' / 'test_reduce.py', 'def test_reduce(dataset):\n    pass\n')
+    _write(dataset_dir / 'vet' / 'test_flux.py',
+           'import pytest\n\npytestmark = pytest.mark.requires_steps("flux")\n\n'
+           'def test_flux(dataset):\n    pass\n')
+    args = ['--engine', 'new', '-o', suite['out'], '-s', 'inst_a/setup1']
+    state_file = suite['out'] / 'inst_a' / 'setup1' / 'test_state.json'
+
+    stages = ['unit', 'reduce', 'afterburn', 'ql', 'vet']
+    assert _run(monkeypatch, *stages, *args) == 0, 'the full run should pass'
+    state = json.loads(state_file.read_text())
+    assert state['pytest']['unit']['tests'] == 1, 'the unit test should run'
+    assert state['pytest']['vet']['tests'] == 2, 'both vet tests should run'
+
+    assert _run(monkeypatch, 'afterburn', 'vet', *args, '--steps', 'flux', '--reuse') == 0, (
+        'rerunning the flux step and its vet tests should pass'
+    )
+    state = json.loads(state_file.read_text())
+    assert state['pytest']['vet']['tests'] == 1, 'only the vet test of flux should run'
+    assert state['pytest']['vet']['skipped'] == 0, 'the flux step succeeded'
+    assert state['pytest']['vet']['start'] > state['pytest']['unit']['start'], (
+        'with --steps, the unit tests should not run again'
+    )
+
+    assert _run(monkeypatch, 'afterburn', 'vet', *args, '--steps', 'sensfunc', '--reuse') == 0, (
+        'no vet test depending on the selected steps is not a failure'
+    )
+    state = json.loads(state_file.read_text())
+    assert state['pytest']['vet']['tests'] == 0, 'every vet test should be deselected'
+
+    monkeypatch.setenv('FAKE_FAIL', 'pypeit_flux_calib')
+    assert _run(monkeypatch, 'afterburn', 'vet', *args, '--steps', 'flux', '--reuse') == 1, (
+        'the failed flux step should be the one failure'
+    )
+    state = json.loads(state_file.read_text())
+    assert state['pytest']['vet']['skipped'] == 1, (
+        'the vet test of a failed step should be skipped, not failed'
+    )
+
+
+def test_plan_with_steps_has_no_unit_tests(suite):
+    dataset_dir = suite['root'] / 'tests' / 'datasets' / 'inst_a' / 'setup1'
+    (dataset_dir / 'unit').mkdir()
+    (dataset_dir / 'vet').mkdir()
+    dataset = config.load_dataset(dataset_dir / 'dataset.toml')
+    plan = engine.expand_plan(dataset, ['unit', 'afterburn', 'vet'], suite['out'])
+    assert plan.unit_dir is not None and plan.vet_dir is not None, (
+        'without --steps, the unit and vet tests run with their stages'
+    )
+    plan = engine.expand_plan(
+        dataset, ['unit', 'afterburn', 'vet'], suite['out'], kinds=['flux']
+    )
+    assert plan.unit_dir is None, 'with --steps, the unit tests do not run'
+    assert plan.vet_dir is not None and plan.kinds == ['flux'], (
+        'with --steps, the vet tests run, selected by kind'
+    )
+    plan = engine.expand_plan(
+        dataset, ['unit', 'afterburn', 'vet'], suite['out'], kinds=['coadd2d']
+    )
+    assert plan.vet_dir is None, 'no vet tests for a dataset without the selected kinds'
+
+
+def test_pytest_result_with_steps():
+    result = engine.PytestResult(name='vet', returncode=5)
+    assert result.num_failed == 1, 'collecting no tests is a failure'
+    result = engine.PytestResult(name='vet', returncode=5, selected_only=True)
+    assert result.num_failed == 0, 'with --steps, every test deselected is not a failure'
+    assert 'no tests selected' in result.summary(), 'the summary says why nothing ran'
+
+
 def test_dataset_outside_development_tests(suite, monkeypatch):
     args = ['--engine', 'new', '-o', suite['out']]
     assert _run(monkeypatch, 'reduce', *args) == 0, 'the full run should pass'

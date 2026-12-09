@@ -13,6 +13,8 @@ import pytest
 from pypeit_test import registry
 from pypeit_test import setups
 
+pytest_plugins = ['pytester']
+
 
 def _repo_root():
     """
@@ -96,3 +98,4 @@ def fake_test_root(tmp_path, monkeypatch):
     monkeypatch.setenv('PYPEIT_TST', str(tmp_path))
     monkeypatch.setattr(psutil, 'Process', FakeProcess)
     return tmp_path
+

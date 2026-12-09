@@ -57,5 +57,7 @@ jobs:
       - name: Check that every dataset expands into a plan
         run: pypeit_test plan --json all > /dev/null
 
-      - name: Collect (import) the PypeIt tests
-        run: python -m pytest tests --collect-only -q -p no:cacheprovider
+      - name: Collect (import) the PypeIt tests, vet tests included
+        run: |
+          mkdir -p "$RUNNER_TEMP/redux_out"
+          python -m pytest tests --collect-only -q -p no:cacheprovider --redux_out "$RUNNER_TEMP/redux_out"

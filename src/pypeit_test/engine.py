@@ -9,16 +9,17 @@ A run (:func:`run`) goes through these stages:
    others run only when named as ``<instrument>/<setup>``.
 2. **Expand** each into a :class:`TestPlan`: its steps for the requested test types,
    in dependency order (:func:`expand_plan`).
-3. Run the global pytest stages that precede the datasets: PypeIt's own tests
-   (``pypeit_tests``) and the not-yet-migrated ``tests/unit``.
+3. Run PypeIt's own tests (``pypeit_tests``), the one global pytest stage.
 4. **Schedule** each plan as one job on a pool of ``-t`` workers, slowest first
    (:mod:`pypeit_test.timings`).  A job runs the dataset's ``unit/`` tests, its steps,
    and its ``vet/`` tests.  A step whose required steps did not succeed is skipped.
    Each step's result is recorded in ``<workdir>/test_state.json``.
-5. Run the not-yet-migrated ``tests/vet``.
-6. **Report**: the text report, the performance CSV, the updated ``timings.json`` and
+5. **Report**: the text report, the performance CSV, the updated ``timings.json`` and
    its comparison with the authoritative copy, and the coverage report.  The exit
    status counts the failed steps and the failed pytest tests.
+
+The tests not yet migrated to the dataset directories, in ``tests/unit`` and
+``tests/vet``, run only under the old engine.
 
 pytest results are read from JUnit XML files rather than from pytest's console
 output.  The engine logs through PypeIt's logger, to the console and to
@@ -264,6 +265,8 @@ class TestPlan:
         The dataset's ``unit/`` and ``vet/`` tests, if requested and present.
     complete : bool
         The plan runs every step the dataset has.
+    kinds : list of str, optional
+        The ``--steps`` kinds; only the vet tests that depend on one of them run.
     """
     context: steps.Context
     steps: list
@@ -272,6 +275,7 @@ class TestPlan:
     unit_dir: Path | None = None
     vet_dir: Path | None = None
     complete: bool = False
+    kinds: list | None = None
 
     @property
     def dataset(self):
@@ -335,7 +339,9 @@ def expand_plan(
     Without ``kinds``, the plan holds the dataset's steps in the stages of the test
     types; a required step that isn't in those stages is assumed to have run before,
     as in the old engine.  With ``kinds``, it holds the steps of those kinds and,
-    unless ``no_deps``, every step they require, directly or not.
+    unless ``no_deps``, every step they require, directly or not; it then runs no unit
+    tests, and only the vet tests that depend on those kinds (and none if the dataset
+    has no step of those kinds).
 
     Parameters
     ----------
@@ -387,15 +393,18 @@ def expand_plan(
     directory = dataset.directory
     unit_dir = None
     vet_dir = None
-    if directory is not None and 'UNIT' in stages and (directory / 'unit').is_dir():
+    if kinds is None and 'UNIT' in stages and (directory / 'unit').is_dir():
         unit_dir = directory / 'unit'
-    if directory is not None and 'VET' in stages and (directory / 'vet').is_dir():
+    if (
+        (kinds is None or len(requested) > 0) and 'VET' in stages
+        and (directory / 'vet').is_dir()
+    ):
         vet_dir = directory / 'vet'
     return TestPlan(
         context=context, steps=planned, requested=requested,
         depends={s.label: [d for d in depends[s.label] if d in selected] for s in planned},
         unit_dir=unit_dir, vet_dir=vet_dir,
-        complete=(len(planned) == len(ordered) and len(ordered) > 0)
+        complete=(len(planned) == len(ordered) and len(ordered) > 0), kinds=kinds
     )
 
 
@@ -536,6 +545,9 @@ class PytestResult:
         The JUnit XML file and the file with pytest's console output.
     start, end : datetime.datetime
         When pytest started and finished.
+    selected_only : bool, optional
+        pytest ran with ``--steps``, so collecting no tests (every test deselected) is
+        not a failure.
     """
     name: str
     returncode: int
@@ -548,15 +560,18 @@ class PytestResult:
     log_file: str = ''
     start: datetime.datetime | None = None
     end: datetime.datetime | None = None
+    selected_only: bool = False
 
     @property
     def num_failed(self):
         """
         The number of failures this run counts toward the exit status: its failed
         and errored tests, or 1 if pytest failed without reporting any (e.g. when it
-        collects no tests).
+        collects no tests, unless :attr:`selected_only`).
         """
         n = self.failures + self.errors
+        if n == 0 and self.returncode == 5 and self.selected_only:
+            return 0
         return 1 if n == 0 and self.returncode != 0 else n
 
     def summary(self):
@@ -566,7 +581,7 @@ class PytestResult:
         passed = self.tests - self.failures - self.errors - self.skipped
         text = f'{passed} passed, {self.failures + self.errors} failed, {self.skipped} skipped'
         if self.returncode == 5:
-            text += ' (no tests collected)'
+            text += ' (no tests selected)' if self.selected_only else ' (no tests collected)'
         elif self.num_failed > 0 and self.failures + self.errors == 0:
             text += f' (pytest exit status {self.returncode})'
         return text
@@ -612,7 +627,7 @@ def read_junit(path):
 
 
 def run_pytest(
-    name, test_path, junit, log_file, cwd, redux_out=None, coverage=False,
+    name, test_path, junit, log_file, cwd, redux_out=None, kinds=None, coverage=False,
     show_warnings=False
 ):
     """
@@ -632,6 +647,9 @@ def run_pytest(
         The directory pytest runs in; ``coverage`` writes its data file there.
     redux_out : pathlib.Path, optional
         Passed as ``--redux_out``, for tests that read reduction products.
+    kinds : list of str, optional
+        Passed as ``--steps``: select only the vet tests that depend on these step
+        kinds.
     coverage : bool, optional
         Run pytest under ``coverage``.
     show_warnings : bool, optional
@@ -652,6 +670,8 @@ def run_pytest(
         argv.append('--disable-warnings')
     if redux_out is not None:
         argv += ['--redux_out', str(redux_out)]
+    if kinds is not None:
+        argv += ['--steps', ','.join(kinds)]
     junit.unlink(missing_ok=True)
     log_file.parent.mkdir(parents=True, exist_ok=True)
     cwd.mkdir(parents=True, exist_ok=True)
@@ -662,7 +682,8 @@ def run_pytest(
         process = subprocess.run(argv, stdout=f, stderr=subprocess.STDOUT, cwd=cwd)
     return PytestResult(
         name=name, returncode=process.returncode, junit=str(junit), log_file=str(log_file),
-        start=start, end=datetime.datetime.now(), **read_junit(junit)
+        start=start, end=datetime.datetime.now(), selected_only=kinds is not None,
+        **read_junit(junit)
     )
 
 
@@ -887,7 +908,7 @@ def run_dataset(plan, reporter, reuse=False, show_warnings=False):
     if plan.vet_dir is not None:
         result.vet = run_pytest(
             f'{plan.dataset.name} vet', plan.vet_dir, pytest_dir / 'vet.xml',
-            pytest_dir / 'vet.log', workdir, redux_out=context.redux_out,
+            pytest_dir / 'vet.log', workdir, redux_out=context.redux_out, kinds=plan.kinds,
             coverage=context.coverage, show_warnings=show_warnings
         )
         state.record_pytest('vet', result.vet)
@@ -1195,10 +1216,12 @@ def _pytest_kwargs(name, test_path, tag, outputdir, coverage, show_warnings, red
 
 def global_pytest(types, outputdir, coverage=False, show_warnings=False):
     """
-    Return the global pytest runs to do before and after the dataset jobs.
+    Return the global pytest runs, done before the dataset jobs.
 
-    These are PypeIt's own tests (``pypeit_tests``), and the not-yet-migrated
-    ``tests/unit`` and ``tests/vet``.  None of them depends on ``-i``/``-s``.
+    The only one is PypeIt's own test suite (``pypeit_tests``), which belongs to no
+    dataset and doesn't depend on ``-i``/``-s``.  The tests not yet migrated to the
+    dataset directories, in ``tests/unit`` and ``tests/vet``, run only under the old
+    engine.
 
     Parameters
     ----------
@@ -1211,27 +1234,16 @@ def global_pytest(types, outputdir, coverage=False, show_warnings=False):
 
     Returns
     -------
-    before, after : list of dict
+    list of dict
         The keyword arguments of :func:`run_pytest` for each run.
     """
-    before = []
-    after = []
+    runs = []
     if 'pypeit_tests' in types:
-        before.append(_pytest_kwargs(
+        runs.append(_pytest_kwargs(
             'PypeIt tests', resources.files('pypeit') / 'tests', 'pypeit_tests', outputdir,
             coverage, show_warnings
         ))
-    if 'unit' in types and (paths.tests_dir() / 'unit').is_dir():
-        before.append(_pytest_kwargs(
-            'tests/unit', paths.tests_dir() / 'unit', 'unit', outputdir, coverage,
-            show_warnings
-        ))
-    if 'vet' in types and (paths.tests_dir() / 'vet').is_dir():
-        after.append(_pytest_kwargs(
-            'tests/vet', paths.tests_dir() / 'vet', 'vet', outputdir, coverage,
-            show_warnings, redux_out=outputdir
-        ))
-    return before, after
+    return runs
 
 
 def parse_kinds(steps_option):
@@ -1315,18 +1327,18 @@ def plan_command(pargs):
     except (SelectionError, PlanError) as e:
         print(f'ERROR: {e}', file=sys.stderr)
         return 1
-    before, after = global_pytest(types, outputdir)
+    global_runs = global_pytest(types, outputdir)
     raw_dirs = sorted({plan.dataset.raw for plan in plans if plan.needs_raw()})
     if pargs.json:
         data = {
-            'test_types': types, 'global_pytest': [k['name'] for k in before + after],
+            'test_types': types, 'global_pytest': [k['name'] for k in global_runs],
             'datasets': [plan.to_dict() for plan in plans], 'raw_dirs': raw_dirs
         }
         print(json.dumps(data, indent=2))
         return 0
     print(f'Test types: {", ".join(types)}')
-    if len(before) + len(after) > 0:
-        print(f'Global pytest runs: {", ".join(k["name"] for k in before + after)}')
+    if len(global_runs) > 0:
+        print(f'Global pytest runs: {", ".join(k["name"] for k in global_runs)}')
     for plan in plans:
         print(f'\n{plan.name}  (raw data: {plan.dataset.raw})')
         if plan.unit_dir is not None:
@@ -1403,11 +1415,11 @@ def run(pargs):
     log.info(f'Running {len(plans)} dataset(s) in {pargs.threads} parallel job(s), slowest '
              'first:\n    ' + '\n    '.join(plan.name for plan in plans))
     reporter = Reporter(sum(len(plan.steps) for plan in plans))
-    before, after = global_pytest(
+    global_runs = global_pytest(
         types, outputdir, coverage=coverage, show_warnings=pargs.show_warnings
     )
     run_result = RunResult(datasets=[], pytest=[], threads=pargs.threads, start=start)
-    for kwargs in before:
+    for kwargs in global_runs:
         log.info(f'Running pytest on {kwargs["test_path"]}')
         run_result.pytest.append(run_pytest(**kwargs))
         reporter.pytest_done(run_result.pytest[-1])
@@ -1419,11 +1431,6 @@ def run(pargs):
         ]
         results = [future.result() for future in futures]
     run_result.datasets = sorted(results, key=lambda r: r.plan.dataset.name)
-
-    for kwargs in after:
-        log.info(f'Running pytest on {kwargs["test_path"]}')
-        run_result.pytest.append(run_pytest(**kwargs))
-        reporter.pytest_done(run_result.pytest[-1])
 
     if coverage:
         combine_coverage(outputdir, Path(pargs.coverage).absolute())
