@@ -62,7 +62,7 @@ Abbreviated `kb/` below.
 | `vet/test_scripts.py::test_collate_1d` | `kb/vet/test_scripts.py::test_collate_1d` | split; the `keck_deimos/830G_M_8500` part stays.  The full-config-file checks now use this dataset's standard (they used the DEIMOS spectrum); scratch |
 | `vet/test_scripts.py::test_parse_slits` | `kb/vet/test_scripts.py::test_parse_slits` | |
 | `vet/test_scripts.py::test_run_to_calibstep` | `kb/vet/test_scripts.py::test_run_to_calibstep` | scratch, reusing copies of the calibrations |
-| `vet/test_sensfunc.py::sensfunc_io_ir_test`, `::sensfunc_io_uvis_test`, `::sensfunc_io_tester` | `kb/vet/test_sensfunc.py::test_sensfunc_io` | never collected before (the names don't start with `test_`, and the tester lacked an argument); revived as two parametrized cases; scratch |
+| `vet/test_sensfunc.py::sensfunc_io_ir_test`, `::sensfunc_io_uvis_test`, `::sensfunc_io_tester` | dropped | never collected (the names don't start with `test_`), and written against an old `SensFunc` API (one `spec1d` file, `std_dict`, a two-argument `empty_sensfunc_table`), so revived it failed.  Writing a `SensFunc` with each algorithm is covered by PypeIt's `test_fluxspec.py::test_extinction_correction_*`, and the standard (Feige 66) by `kb/vet/test_fluxing.py::test_sensfunc` |
 | `vet/test_skysub.py::test_skysub` | `kb/vet/test_skysub.py::test_skysub` | scratch, with copies of the calibrations |
 | `vet/test_specutils.py::test_identify_as_spec1d_file` | `kb/vet/test_specutils.py::test_identify_as_spec1d_file` | split; the `gemini_gnirs_echelle/32_SB_SXD` part stays |
 | `vet/test_specutils.py::test_identify_as_onespec_file` | `kb/vet/test_specutils.py::test_identify_as_onespec_file` | split, as above; `requires_steps('coadd1d')` |
