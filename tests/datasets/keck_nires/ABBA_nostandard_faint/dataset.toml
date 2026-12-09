@@ -2,6 +2,7 @@
 
 instrument = "keck_nires"
 setup = "ABBA_nostandard_faint"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_nires_abba_nostandard_faint.pypeit"

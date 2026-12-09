@@ -2,6 +2,7 @@
 
 instrument = "vlt_xshooter"
 setup = "UVB_1x1"
+development_test = true
 
 [[reduce]]
 pypeit_file = "vlt_xshooter_uvb_1x1.pypeit"

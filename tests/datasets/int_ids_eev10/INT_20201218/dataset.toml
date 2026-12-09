@@ -2,6 +2,7 @@
 
 instrument = "int_ids_eev10"
 setup = "INT_20201218"
+development_test = true
 
 [[reduce]]
 pypeit_file = "int_ids_eev10_int_20201218.pypeit"

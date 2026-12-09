@@ -2,6 +2,7 @@
 
 instrument = "shane_kast_blue"
 setup = "600_4310_d55"
+development_test = true
 
 [[pypeit_setup]]
 

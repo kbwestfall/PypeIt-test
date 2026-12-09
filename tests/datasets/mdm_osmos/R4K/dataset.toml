@@ -2,6 +2,7 @@
 
 instrument = "mdm_osmos"
 setup = "R4K"
+development_test = true
 
 [[reduce]]
 pypeit_file = "mdm_osmos_r4k.pypeit"

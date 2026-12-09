@@ -2,6 +2,7 @@
 
 instrument = "aat_uhrf"
 setup = "3875"
+development_test = true
 
 [[reduce]]
 pypeit_file = "aat_uhrf_3875.pypeit"

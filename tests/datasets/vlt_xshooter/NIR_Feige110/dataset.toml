@@ -2,6 +2,7 @@
 
 instrument = "vlt_xshooter"
 setup = "NIR_Feige110"
+development_test = true
 
 [[reduce]]
 pypeit_file = "vlt_xshooter_nir_feige110.pypeit"

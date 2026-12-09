@@ -2,6 +2,7 @@
 
 instrument = "keck_mosfire"
 setup = "mask1_K_with_continuum"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_mosfire_mask1_k_with_continuum.pypeit"

@@ -2,6 +2,7 @@
 
 instrument = "mdm_modspec"
 setup = "Echelle"
+development_test = true
 
 [[reduce]]
 pypeit_file = "mdm_modspec_echelle.pypeit"

@@ -2,6 +2,7 @@
 
 instrument = "keck_nires"
 setup = "ABBA_wstandard"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_nires_abba_wstandard.pypeit"

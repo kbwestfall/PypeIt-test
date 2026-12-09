@@ -2,6 +2,7 @@
 
 instrument = "arc_tspec"
 setup = "UT191026"
+development_test = true
 
 [[reduce]]
 pypeit_file = "arc_tspec_ut191026.pypeit"

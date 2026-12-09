@@ -2,6 +2,7 @@
 
 instrument = "keck_mosfire"
 setup = "long2pos1_H"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_mosfire_long2pos1_h.pypeit"

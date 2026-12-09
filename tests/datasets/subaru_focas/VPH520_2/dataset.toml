@@ -2,6 +2,7 @@
 
 instrument = "subaru_focas"
 setup = "VPH520_2"
+development_test = true
 
 [[reduce]]
 pypeit_file = "subaru_focas_vph520_2.pypeit"

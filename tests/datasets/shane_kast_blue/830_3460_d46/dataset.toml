@@ -2,6 +2,7 @@
 
 instrument = "shane_kast_blue"
 setup = "830_3460_d46"
+development_test = true
 
 [[reduce]]
 pypeit_file = "shane_kast_blue_830_3460_d46.pypeit"

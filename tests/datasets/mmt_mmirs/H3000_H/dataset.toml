@@ -2,6 +2,7 @@
 
 instrument = "mmt_mmirs"
 setup = "H3000_H"
+development_test = true
 
 [[reduce]]
 pypeit_file = "mmt_mmirs_h3000_h.pypeit"

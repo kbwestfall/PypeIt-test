@@ -2,6 +2,7 @@
 
 instrument = "gemini_gnirs_ifu"
 setup = "LR_IFU_32mm"
+development_test = true
 
 [[reduce]]
 pypeit_file = "gemini_gnirs_ifu_lr_ifu_32mm.pypeit"

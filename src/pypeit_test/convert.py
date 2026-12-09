@@ -297,7 +297,9 @@ def dataset_toml(instrument, setup, raw, steps):
     """
     Write a generated ``dataset.toml``.
 
-    Only values that differ from the schema's defaults are written.
+    Only values that differ from the schema's defaults are written.  Every registry
+    dataset is part of the development tests, so ``development_test = true`` is
+    always written.
 
     Parameters
     ----------
@@ -319,6 +321,7 @@ def dataset_toml(instrument, setup, raw, steps):
     ]
     if raw != f'{instrument}/{setup}':
         lines.append(f'raw = {_toml_value(raw)}')
+    lines.append('development_test = true')
     for step in steps:
         lines += ['', f'[[{step.kind}]]']
         for f in dataclasses.fields(step):
@@ -537,6 +540,8 @@ def check_equivalence(registry=None):
         dataset = by_name[(instrument, setup)]
         if dataset.raw != raw:
             problems.append(f'{name}: raw is "{dataset.raw}", the registry gives "{raw}"')
+        if not dataset.development_test:
+            problems.append(f'{name}: development_test is not true, but the registry runs it')
         if dataset.steps != steps and _same_steps_reordered(dataset.steps, steps):
             problems.append(
                 f'{name}: the same steps as the registry, in a different order.  The '

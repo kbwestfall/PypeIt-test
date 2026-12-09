@@ -2,6 +2,7 @@
 
 instrument = "magellan_ldss3"
 setup = "VPH-ALL_Std"
+development_test = true
 
 [[reduce]]
 pypeit_file = "magellan_ldss3_vph-all_std.pypeit"

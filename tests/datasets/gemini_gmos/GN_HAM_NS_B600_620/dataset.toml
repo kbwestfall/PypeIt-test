@@ -2,6 +2,7 @@
 
 instrument = "gemini_gmos"
 setup = "GN_HAM_NS_B600_620"
+development_test = true
 
 [[reduce]]
 pypeit_file = "gemini_gmos_gn_ham_ns_b600_620.pypeit"

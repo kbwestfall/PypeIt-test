@@ -2,6 +2,7 @@
 
 instrument = "gemini_flamingos2"
 setup = "JH_JH"
+development_test = true
 
 [[reduce]]
 pypeit_file = "gemini_flamingos2_jh_jh.pypeit"

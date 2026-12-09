@@ -2,6 +2,7 @@
 
 instrument = "mmt_mmirs"
 setup = "J_zJ"
+development_test = true
 
 [[reduce]]
 pypeit_file = "mmt_mmirs_j_zj.pypeit"

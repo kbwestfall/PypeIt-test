@@ -2,11 +2,11 @@
 Dataset run times and disk use: ``timings.json``.
 
 The authoritative copy, ``timings.json`` at the top level of the repository, records
-each registered dataset's run time and disk use, as measured on Nautilus.  Every run
-of the new engine uses it to start the slowest datasets first, and writes an updated
-copy, ``<outputdir>/timings.json``, with the values it measured.  ``pypeit_test
-timings`` compares an updated copy with the authoritative one and reports the
-significant differences; the run's report includes the same comparison.  Whether to
+the run time and disk use of each dataset in the development tests, as measured on
+Nautilus.  Every run of the new engine uses it to start the slowest datasets first,
+and writes an updated copy, ``<outputdir>/timings.json``, with the values it measured.
+``pypeit_test timings`` compares an updated copy with the authoritative one and
+reports the significant differences; the run's report includes the same comparison.  Whether to
 replace the authoritative copy with an updated one is the developer's decision, made in
 a pull request.
 
@@ -93,8 +93,8 @@ def update(reference, measured, registered):
     measured : dict
         The timings the run measured, for the datasets it ran in full.
     registered : list of str
-        The names of the registered datasets; reference entries for other datasets
-        are dropped.
+        The names of the datasets in the development tests; reference entries for
+        other datasets are dropped.
 
     Returns
     -------

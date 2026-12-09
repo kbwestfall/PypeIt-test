@@ -2,6 +2,7 @@
 
 instrument = "mmt_binospec"
 setup = "Multislit_G270"
+development_test = true
 
 [[reduce]]
 pypeit_file = "mmt_binospec_multislit_g270.pypeit"

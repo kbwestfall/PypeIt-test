@@ -2,6 +2,7 @@
 
 instrument = "ldt_deveny"
 setup = "DV7"
+development_test = true
 
 [[reduce]]
 pypeit_file = "ldt_deveny_dv7.pypeit"

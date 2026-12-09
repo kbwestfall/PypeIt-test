@@ -188,18 +188,39 @@ def test_all_errors_in_a_file_are_reported(tmp_path):
     assert len(errors) == 2, f'Both problems should be reported, not just the first: {errors}'
 
 
-def test_load_datasets_sorts_and_reports_missing_toml(tmp_path):
-    _make_dataset(tmp_path, _header('shane_kast_red', 'b'), 'shane_kast_red', 'b')
-    _make_dataset(tmp_path, _header('shane_kast_blue', 'a'), 'shane_kast_blue', 'a')
-    (tmp_path / 'shane_kast_red' / 'no_toml').mkdir()
-    _make_dataset(tmp_path, 'instrument = 1\n', 'keck_deimos', 'broken')
+def test_load_datasets_sorts_and_ignores_directories_without_toml(tmp_path):
+    root = tmp_path / 'datasets'
+    _make_dataset(root, _header('shane_kast_red', 'b'), 'shane_kast_red', 'b')
+    _make_dataset(root, _header('shane_kast_blue', 'a'), 'shane_kast_blue', 'a')
+    (root / 'shane_kast_red' / 'no_toml').mkdir()
+    _make_dataset(root, 'instrument = 1\n', 'keck_deimos', 'broken')
 
-    datasets, errors = config.load_datasets(tmp_path)
+    datasets, errors = config.load_datasets(root)
 
-    assert [d.name for d in datasets] == ['shane_kast_blue/a', 'shane_kast_red/b'], \
+    assert [d.name for d in datasets] == ['shane_kast_blue/a', 'shane_kast_red/b'], (
         'Valid datasets should load, sorted by name'
-    _assert_error(errors, 'no_toml', 'no dataset.toml')
+    )
+    assert not any('no_toml' in e for e in errors), (
+        'A directory without a dataset.toml should not be an error'
+    )
     _assert_error(errors, 'broken', '"instrument" must be str')
+    ignored = config.directories_without_config(root)
+    assert ignored == [root / 'shane_kast_red' / 'no_toml'], (
+        'The directory without a dataset.toml should be listed as ignored'
+    )
+
+
+def test_development_test_flag(tmp_path):
+    dataset = config.load_dataset(_make_dataset(tmp_path / 'off', _header()))
+    assert dataset.development_test is False, 'development_test should default to false'
+    dataset = config.load_dataset(
+        _make_dataset(tmp_path / 'on', _header() + 'development_test = true\n')
+    )
+    assert dataset.development_test is True, 'development_test = true should be read'
+    with pytest.raises(config.ConfigError, match='"development_test" must be bool'):
+        config.load_dataset(
+            _make_dataset(tmp_path / 'bad', _header() + 'development_test = "yes"\n')
+        )
 
 
 def test_validate_parses_input_files(tmp_path):
@@ -260,8 +281,16 @@ def test_run_validation(tmp_path, monkeypatch, capsys):
     assert runner.run_validation() == 1, 'No datasets at all should fail validation'
 
     _make_dataset(root, _header())
+    (root / 'shane_kast_blue' / 'no_toml').mkdir()
     assert runner.run_validation() == 0, 'A valid (data-only) dataset should pass'
-    assert '1 dataset(s)' in capsys.readouterr().out, 'The summary should count the datasets'
+    out = capsys.readouterr().out
+    assert '1 dataset(s)' in out, 'The summary should count the datasets'
+    assert '1 dataset(s) are not in the development tests' in out, (
+        'Datasets outside the development tests should be counted'
+    )
+    assert 'Ignored 1 directory(ies) with no dataset.toml' in out, (
+        'Directories without a dataset.toml should be listed, without failing'
+    )
 
     _make_dataset(root, _header('shane_kast_red', 'x') + 'bogus = 1\n', 'shane_kast_red', 'x')
     assert runner.run_validation() == 1, 'An invalid dataset should fail validation'
@@ -280,7 +309,7 @@ def test_template_covers_the_schema():
     data = tomllib.loads(text)
 
     classes = config.step_classes()
-    top_level = {'instrument', 'setup', 'raw', 'tags'}
+    top_level = {'instrument', 'setup', 'raw', 'tags', 'development_test'}
     assert set(data) - top_level == set(classes), \
         'The template should show every step kind, and no others'
     assert top_level <= set(data), 'The template should show every top-level key'

@@ -2,6 +2,7 @@
 
 instrument = "keck_esi"
 setup = "Ech_1x1"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_esi_ech_1x1.pypeit"

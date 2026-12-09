@@ -2,6 +2,7 @@
 
 instrument = "p200_dbsp_red"
 setup = "1200_9400_d55"
+development_test = true
 
 [[reduce]]
 pypeit_file = "p200_dbsp_red_1200_9400_d55.pypeit"

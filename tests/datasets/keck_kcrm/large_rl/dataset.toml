@@ -2,6 +2,7 @@
 
 instrument = "keck_kcrm"
 setup = "large_rl"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_kcrm_large_rl.pypeit"

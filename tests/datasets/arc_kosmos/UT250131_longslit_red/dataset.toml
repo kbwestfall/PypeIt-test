@@ -2,6 +2,7 @@
 
 instrument = "arc_kosmos"
 setup = "UT250131_longslit_red"
+development_test = true
 
 [[reduce]]
 pypeit_file = "arc_kosmos_ut250131_longslit_red.pypeit"

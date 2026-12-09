@@ -2,6 +2,7 @@
 
 instrument = "vlt_sinfoni"
 setup = "K_0.8"
+development_test = true
 
 [[reduce]]
 pypeit_file = "vlt_sinfoni_k_0.8.pypeit"

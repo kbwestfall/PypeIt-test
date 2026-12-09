@@ -2,6 +2,7 @@
 
 instrument = "keck_hires"
 setup = "J0100+2802_H237Hr_RED_C1_ECH_0.88_XD_1.46_1x2"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_hires_j0100+2802_h237hr_red_c1_ech_0.88_xd_1.46_1x2.pypeit"

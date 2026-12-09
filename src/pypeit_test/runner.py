@@ -785,16 +785,6 @@ def parser(options=None):
         help='New engine only: run exactly the --steps kinds, on whatever products exist.'
     )
     parser.add_argument(
-        '--unregistered', default=False, action='store_true',
-        help='New engine only: let -s instr/setup name a raw directory that has no '
-             'dataset.toml; it is set up with pypeit_setup and reduced.'
-    )
-    parser.add_argument(
-        '--config', type=str, nargs='+', default=None,
-        help='New engine only: also run the datasets defined by these dataset.toml files, '
-             'kept outside tests/datasets.'
-    )
-    parser.add_argument(
         '--json', default=False, action='store_true',
         help='With plan: print the plan as JSON.'
     )
@@ -820,8 +810,7 @@ def check_engine_options(pargs):
     if pargs.engine == 'old' and 'plan' not in pargs.tests:
         new_only = {
             '--steps': pargs.steps is not None, '--reuse': pargs.reuse,
-            '--no-deps': pargs.no_deps, '--unregistered': pargs.unregistered,
-            '--config': pargs.config is not None
+            '--no-deps': pargs.no_deps
         }
         errors += [f'{name} requires --engine new' for name, given in new_only.items() if given]
     else:
@@ -851,13 +840,15 @@ def run_validation(verbose=False):
 
     Each file's structure is checked, and every input file it names is parsed with
     PypeIt's input-file classes; see :mod:`pypeit_test.config`.  No raw data is
-    needed.
+    needed.  Datasets outside the development tests are validated too.  The
+    datasets outside the development tests, and the directories that have no
+    ``dataset.toml`` (and so are ignored), are reported but are not problems.
 
     Parameters
     ----------
     verbose : bool, optional
-        List each warning PypeIt logged while reading the input files, instead of only
-        counting them.
+        List each warning PypeIt logged while reading the input files, and each
+        dataset outside the development tests, instead of only counting them.
 
     Returns
     -------
@@ -881,6 +872,19 @@ def run_validation(verbose=False):
         f'Validated {len(datasets)} dataset(s) and {n_files} input file(s): '
         f'{len(errors)} problem(s) found.'
     )
+    excluded = [d.name for d in datasets if not d.development_test]
+    if len(excluded) > 0:
+        print(
+            f'{len(excluded)} dataset(s) are not in the development tests (no '
+            '"development_test = true"); they run only when named as <instrument>/<setup>'
+            + (':' if verbose else '; use -v to list them.')
+        )
+        if verbose:
+            print('\n'.join(f'    {name}' for name in excluded))
+    ignored = config.directories_without_config()
+    if len(ignored) > 0:
+        print(f'Ignored {len(ignored)} directory(ies) with no dataset.toml:')
+        print('\n'.join(f'    {path}' for path in ignored))
     if len(warnings) > 0:
         print(
             f'PypeIt logged {len(warnings)} warning(s) while reading the input files'

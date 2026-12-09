@@ -2,6 +2,7 @@
 
 instrument = "ntt_efosc2"
 setup = "gr5"
+development_test = true
 
 [[reduce]]
 pypeit_file = "ntt_efosc2_gr5.pypeit"

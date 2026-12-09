@@ -2,6 +2,7 @@
 
 instrument = "keck_mosfire"
 setup = "longslit_3x0.7_H"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_mosfire_longslit_3x0.7_h.pypeit"

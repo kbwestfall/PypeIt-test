@@ -2,6 +2,7 @@
 
 instrument = "subaru_focas"
 setup = "300R_O58"
+development_test = true
 
 [[reduce]]
 pypeit_file = "subaru_focas_300r_o58.pypeit"

@@ -2,6 +2,7 @@
 
 instrument = "not_alfosc"
 setup = "grism20"
+development_test = true
 
 [[reduce]]
 pypeit_file = "not_alfosc_grism20.pypeit"

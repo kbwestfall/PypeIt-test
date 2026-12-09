@@ -2,6 +2,7 @@
 
 instrument = "vlt_fors2"
 setup = "300I_MOS"
+development_test = true
 
 [[reduce]]
 pypeit_file = "vlt_fors2_300i_mos.pypeit"

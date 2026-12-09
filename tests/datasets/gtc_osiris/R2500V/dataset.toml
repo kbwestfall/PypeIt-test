@@ -2,6 +2,7 @@
 
 instrument = "gtc_osiris"
 setup = "R2500V"
+development_test = true
 
 [[reduce]]
 pypeit_file = "gtc_osiris_r2500v.pypeit"

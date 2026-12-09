@@ -2,6 +2,7 @@
 
 instrument = "keck_hires_orig"
 setup = "q0913p0715_uv_c5_ech_0.00_xd_0.53_2x1"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_hires_orig_q0913p0715_uv_c5_ech_0.00_xd_0.53_2x1.pypeit"

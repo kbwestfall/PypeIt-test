@@ -2,6 +2,7 @@
 
 instrument = "keck_kcrm"
 setup = "medium_rh3"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_kcrm_medium_rh3.pypeit"

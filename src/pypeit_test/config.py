@@ -21,7 +21,12 @@ tables, ``[[kind]]``, with one table per step; e.g.
     sens_file = "gemini_gnirs_echelle_32_sb_sxd.sens"
 
 The steps run in a fixed order of their kinds (that of :func:`step_classes`), and
-steps of the same kind in the order they appear in the file.  ``tests/templates/
+steps of the same kind in the order they appear in the file.
+
+Only datasets with ``development_test = true`` are part of the development tests,
+i.e. selected by a full run, an instrument, or a bare setup name; the others run only
+when named as ``<instrument>/<setup>``.  A directory without a ``dataset.toml`` is not
+a dataset, and is ignored.  ``tests/templates/
 dataset.toml`` describes every key.
 
 Loading a file (:func:`load_dataset`) checks its structure: unknown keys and step
@@ -438,6 +443,8 @@ class Dataset:
         Labels for selecting datasets.
     steps : list of Step
         The steps, in the order they run.
+    development_test : bool, optional
+        The dataset is part of the development tests.
     """
     instrument: str
     setup: str
@@ -445,6 +452,7 @@ class Dataset:
     raw: str
     tags: list[str]
     steps: list[Step]
+    development_test: bool = False
 
     @property
     def name(self):
@@ -734,7 +742,9 @@ def load_dataset(path):
 
     classes = step_classes()
     errors = []
-    top_level = {'instrument': str, 'setup': str, 'raw': str, 'tags': list[str]}
+    top_level = {
+        'instrument': str, 'setup': str, 'raw': str, 'tags': list[str], 'development_test': bool
+    }
     for key in sorted(set(data) - set(top_level) - set(classes)):
         errors.append(f'{path}: unknown key or step kind "{key}"')
     for key, annotation in top_level.items():
@@ -771,7 +781,8 @@ def load_dataset(path):
 
     dataset = Dataset(
         instrument=instrument, setup=setup, directory=directory, raw=raw,
-        tags=data.get('tags', []), steps=steps
+        tags=data.get('tags', []), steps=steps,
+        development_test=data.get('development_test', False)
     )
     if len(errors) == 0:
         _check_steps(dataset, errors)
@@ -790,27 +801,49 @@ def load_datasets(root=None):
         The directory holding ``<instrument>/<setup>/dataset.toml``; defaults to
         :func:`pypeit_test.paths.datasets_dir`.
 
+    Each ``<instrument>/<setup>`` directory with a ``dataset.toml`` is a dataset;
+    directories without one are ignored (see :func:`directories_without_config`).
+
     Returns
     -------
     datasets : list of Dataset
         The datasets that loaded, sorted by name.
     errors : list of str
-        The problems found, including setup directories with no ``dataset.toml``.
+        The problems found in the ``dataset.toml`` files.
     """
     root = paths.datasets_dir() if root is None else Path(root)
     datasets = []
     errors = []
-    setup_dirs = sorted(p for p in root.glob('*/*') if p.is_dir())
-    for setup_dir in setup_dirs:
-        toml_file = setup_dir / 'dataset.toml'
-        if not toml_file.is_file():
-            errors.append(f'{setup_dir}: no dataset.toml')
-            continue
+    for toml_file in sorted(root.glob('*/*/dataset.toml')):
         try:
             datasets.append(load_dataset(toml_file))
         except ConfigError as e:
             errors += e.errors
     return datasets, errors
+
+
+def directories_without_config(root=None):
+    """
+    Return the ``<instrument>/<setup>`` directories that have no ``dataset.toml``.
+
+    They are not datasets, so they are ignored; ``pypeit_test validate`` lists them,
+    in case one was meant to be a dataset.
+
+    Parameters
+    ----------
+    root : str or pathlib.Path, optional
+        The directory holding ``<instrument>/<setup>/``; defaults to
+        :func:`pypeit_test.paths.datasets_dir`.
+
+    Returns
+    -------
+    list of pathlib.Path
+        The directories, sorted.
+    """
+    root = paths.datasets_dir() if root is None else Path(root)
+    return sorted(
+        p for p in root.glob('*/*') if p.is_dir() and not (p / 'dataset.toml').is_file()
+    )
 
 
 class _WarningCollector(logging.Handler):

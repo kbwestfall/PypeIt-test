@@ -2,6 +2,7 @@
 
 instrument = "gemini_gmos"
 setup = "GS_HAM_R400_TILTED"
+development_test = true
 
 [[reduce]]
 pypeit_file = "gemini_gmos_gs_ham_r400_tilted.pypeit"

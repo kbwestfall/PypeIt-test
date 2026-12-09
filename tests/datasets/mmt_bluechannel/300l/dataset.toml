@@ -2,6 +2,7 @@
 
 instrument = "mmt_bluechannel"
 setup = "300l"
+development_test = true
 
 [[reduce]]
 pypeit_file = "mmt_bluechannel_300l.pypeit"

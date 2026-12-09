@@ -12,12 +12,19 @@ A dataset is one instrument setup with its own directory,
 
 To add a dataset:
 
-1. Put its raw data in ``$PYPEIT_TST/RAW_DATA/<instrument>/<setup>/`` (and on the
-   shared Google Drive).
+1. Put its raw data in ``$PYPEIT_TST/RAW_DATA/<instrument>/<setup>/`` and on the
+   shared Google Drive.  The raw data of every dataset must be hosted there.
 2. Create ``tests/datasets/<instrument>/<setup>/``, copy ``dataset.toml`` from this
    directory into it, and edit it as its comments describe.
 3. Add the input files its steps name.
 4. Run ``pypeit_test validate``.
+
+A directory is a dataset only if it holds a ``dataset.toml``; ``pypeit_test`` ignores
+any other.  Set ``development_test = true`` (as the template does) to include the
+dataset in the development tests, i.e. in full runs and in ``-i``/``-s`` selections by
+instrument or setup name.  Without it (the default is false), the dataset is kept as an
+example: it is still validated, but it runs only when named as ``-s
+<instrument>/<setup>``, and it is left out of the timings.
 
 Until the cut-over from ``PypeIt-development-suite``, the datasets defined in
 ``src/pypeit_test/registry.py`` are generated from it: their ``dataset.toml`` files are

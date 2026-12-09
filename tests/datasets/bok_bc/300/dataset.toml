@@ -2,6 +2,7 @@
 
 instrument = "bok_bc"
 setup = "300"
+development_test = true
 
 [[reduce]]
 pypeit_file = "bok_bc_300.pypeit"

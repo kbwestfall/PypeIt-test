@@ -3,6 +3,7 @@
 instrument = "p200_ngps_g"
 setup = "1.5_2x3"
 raw = "p200_ngps/1.5_2x3"
+development_test = true
 
 [[pypeit_setup]]
 

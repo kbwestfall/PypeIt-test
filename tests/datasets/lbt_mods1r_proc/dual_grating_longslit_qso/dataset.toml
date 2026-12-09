@@ -2,6 +2,7 @@
 
 instrument = "lbt_mods1r_proc"
 setup = "dual_grating_longslit_qso"
+development_test = true
 
 [[reduce]]
 pypeit_file = "lbt_mods1r_proc_dual_grating_longslit_qso.pypeit"

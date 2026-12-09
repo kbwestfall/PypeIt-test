@@ -2,6 +2,7 @@
 
 instrument = "gtc_osiris_plus"
 setup = "R300B"
+development_test = true
 
 [[reduce]]
 pypeit_file = "gtc_osiris_plus_r300b.pypeit"

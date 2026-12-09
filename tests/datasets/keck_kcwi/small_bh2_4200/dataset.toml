@@ -2,6 +2,7 @@
 
 instrument = "keck_kcwi"
 setup = "small_bh2_4200"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_kcwi_small_bh2_4200.pypeit"

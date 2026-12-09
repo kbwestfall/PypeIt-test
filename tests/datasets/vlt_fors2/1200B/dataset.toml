@@ -2,6 +2,7 @@
 
 instrument = "vlt_fors2"
 setup = "1200B"
+development_test = true
 
 [[reduce]]
 pypeit_file = "vlt_fors2_1200b.pypeit"

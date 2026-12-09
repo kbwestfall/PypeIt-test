@@ -2,6 +2,7 @@
 
 instrument = "keck_lris_blue"
 setup = "multi_300_5000_d680"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_lris_blue_multi_300_5000_d680.pypeit"

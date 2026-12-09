@@ -2,6 +2,7 @@
 
 instrument = "vlt_xshooter"
 setup = "NIR_LTT3218"
+development_test = true
 
 [[reduce]]
 pypeit_file = "vlt_xshooter_nir_ltt3218.pypeit"

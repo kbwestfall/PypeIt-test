@@ -4,7 +4,9 @@ The new engine: runs each selected dataset's testing path as an independent job.
 A run (:func:`run`) goes through these stages:
 
 1. **Select** the datasets, by the strict ``-i``/``-s`` rules
-   (:func:`select_datasets`), including unregistered ones if asked.
+   (:func:`select_datasets`).  A full run, an instrument or a bare setup name selects
+   only the datasets in the development tests (``development_test = true``); the
+   others run only when named as ``<instrument>/<setup>``.
 2. **Expand** each into a :class:`TestPlan`: its steps for the requested test types,
    in dependency order (:func:`expand_plan`).
 3. Run the global pytest stages that precede the datasets: PypeIt's own tests
@@ -39,7 +41,6 @@ import xml.etree.ElementTree as ElementTree
 
 import pypeit
 from pypeit import log
-from pypeit.spectrographs.util import spectrograph_classes
 
 from . import config
 from . import paths
@@ -112,150 +113,91 @@ def expand_test_types(requested):
     return [name for name in known if name in names]
 
 
-def default_dataset(instrument, setup):
-    """
-    Build the default dataset of an unregistered raw directory.
-
-    The dataset runs ``pypeit_setup`` on ``RAW_DATA/<instrument>/<setup>`` and reduces
-    the result.
-
-    Parameters
-    ----------
-    instrument : str
-        The instrument; it must be a PypeIt spectrograph name.
-    setup : str
-        The setup, a subdirectory of ``RAW_DATA/<instrument>``.
-
-    Returns
-    -------
-    pypeit_test.config.Dataset
-        The dataset; it has no directory.
-
-    Raises
-    ------
-    SelectionError
-        Raised if the instrument isn't a spectrograph or the raw directory doesn't
-        exist.
-    """
-    if instrument not in spectrograph_classes():
-        raise SelectionError(
-            f'{instrument}/{setup}: an unregistered dataset\'s instrument must be a PypeIt '
-            f'spectrograph name; for another raw directory, use --config with "raw"'
-        )
-    raw = f'{instrument}/{setup}'
-    if not (paths.raw_data_dir() / raw).is_dir():
-        raise SelectionError(
-            f'{instrument}/{setup}: no raw directory {paths.raw_data_dir() / raw}'
-        )
-    return config.Dataset(
-        instrument=instrument, setup=setup, directory=None, raw=raw, tags=[],
-        steps=[config.PypeItSetupStep(), config.ReduceStep()]
-    )
-
-
-def select_datasets(
-    registered, instruments=None, setups=None, unregistered=False, configs=None
-):
+def select_datasets(registered, instruments=None, setups=None):
     """
     Select the datasets to run.
 
     The rules:
 
-    - With no ``instruments``, ``setups`` or ``configs``, every registered dataset is
+    - With no ``instruments`` or ``setups``, every dataset in the development tests is
       selected.
-    - Each instrument selects all of its datasets, unless bare setup names are also
-      given: then it restricts them.
-    - A setup given as ``instrument/setup`` selects that dataset.  If it isn't
-      registered, that is an error, unless ``unregistered`` is set and the raw
-      directory exists; then the default dataset of :func:`default_dataset` is used.
-    - A bare setup name selects the datasets of that name, among the given
-      instruments or across all of them.
-    - Each config file selects the dataset it defines, which must not be registered.
-    - An unknown instrument, or an instrument or bare setup that matches nothing, is
-      an error.
+    - Each instrument selects its datasets in the development tests, unless bare setup
+      names are also given: then it restricts them.
+    - A bare setup name selects the datasets of that name in the development tests,
+      among the given instruments or across all of them.
+    - A setup given as ``instrument/setup`` selects that dataset, whether or not it is
+      in the development tests.  This is the only way to run a dataset that isn't.
+    - An unknown instrument or dataset, or an instrument or bare setup that selects
+      nothing, is an error.
 
     Parameters
     ----------
     registered : list of pypeit_test.config.Dataset
-        The registered datasets.
+        Every dataset, i.e. every ``tests/datasets/<instrument>/<setup>/`` with a
+        ``dataset.toml``.
     instruments : list of str, optional
         The ``-i`` instruments.
     setups : list of str, optional
         The ``-s`` setups, bare or ``instrument/setup``.
-    unregistered : bool, optional
-        Allow ``instrument/setup`` to name an unregistered raw directory.
-    configs : list of str or pathlib.Path, optional
-        ``dataset.toml`` files outside ``tests/datasets``.
 
     Returns
     -------
-    list of tuple
-        ``(dataset, origin)`` for each selected dataset, sorted by name; ``origin`` is
-        ``registered``, ``config`` or ``unregistered``.
+    list of pypeit_test.config.Dataset
+        The selected datasets, sorted by name.
 
     Raises
     ------
     SelectionError
-        Raised if the selection is invalid or matches nothing.
+        Raised if the selection is invalid or selects nothing.
     """
     instruments = [] if instruments is None else list(instruments)
     setups = [] if setups is None else list(setups)
-    configs = [] if configs is None else list(configs)
     by_name = {d.name: d for d in registered}
     known_instruments = sorted({d.instrument for d in registered})
-
-    errors = []
-    for instrument in instruments:
-        if instrument not in known_instruments:
-            errors.append(f'Unknown instrument "{instrument}"')
+    development = [d for d in registered if d.development_test]
     qualified = [s for s in setups if '/' in s]
     bare = [s for s in setups if '/' not in s]
 
+    errors = []
     selected = {}
-    if len(instruments) + len(setups) + len(configs) == 0:
-        selected = {d.name: (d, 'registered') for d in registered}
+    if len(instruments) + len(setups) == 0:
+        selected = {d.name: d for d in development}
 
-    pool = [d for d in registered if len(instruments) == 0 or d.instrument in instruments]
-    for name in bare:
-        matches = [d for d in pool if d.setup == name]
-        if len(matches) == 0:
-            where = 'any instrument' if len(instruments) == 0 else ', '.join(instruments)
-            errors.append(f'No dataset of {where} has setup "{name}"')
-        selected.update({d.name: (d, 'registered') for d in matches})
     for instrument in instruments:
         if instrument not in known_instruments:
+            errors.append(f'Unknown instrument "{instrument}"')
             continue
-        datasets = [d for d in registered if d.instrument == instrument]
-        if len(bare) == 0:
-            selected.update({d.name: (d, 'registered') for d in datasets})
-        elif not any(d.setup in bare for d in datasets):
-            errors.append(f'Instrument "{instrument}" has none of the setups {", ".join(bare)}')
+        datasets = [d for d in development if d.instrument == instrument]
+        if len(bare) > 0:
+            datasets = [d for d in datasets if d.setup in bare]
+        if len(datasets) == 0:
+            which = 'none of the setups ' + ', '.join(bare) if len(bare) > 0 else 'no dataset'
+            errors.append(
+                f'Instrument "{instrument}" has {which} in the development tests; name a '
+                'dataset that isn\'t as <instrument>/<setup>'
+            )
+        selected.update({d.name: d for d in datasets})
+
+    pool = [d for d in development if len(instruments) == 0 or d.instrument in instruments]
+    for name in bare:
+        matches = [d for d in pool if d.setup == name]
+        if len(matches) == 0 and len(instruments) == 0:
+            others = [d.name for d in registered if d.setup == name]
+            hint = '' if len(others) == 0 else (
+                f' ({", ".join(others)} not in the development tests; name it as '
+                '<instrument>/<setup>)'
+            )
+            errors.append(f'No dataset in the development tests has setup "{name}"{hint}')
+        selected.update({d.name: d for d in matches})
 
     for name in qualified:
         if name in by_name:
-            selected[name] = (by_name[name], 'registered')
-        elif unregistered:
-            instrument, _, setup = name.partition('/')
-            try:
-                selected[name] = (default_dataset(instrument, setup), 'unregistered')
-            except SelectionError as e:
-                errors.append(str(e))
+            selected[name] = by_name[name]
         else:
             errors.append(
-                f'Unknown dataset "{name}"; to run a raw directory that has no '
-                'dataset.toml, add --unregistered'
+                f'Unknown dataset "{name}": there is no '
+                f'{paths.datasets_dir() / name / "dataset.toml"}'
             )
-
-    for path in configs:
-        try:
-            dataset = config.load_dataset(path)
-        except config.ConfigError as e:
-            errors += e.errors
-            continue
-        if dataset.name in by_name:
-            errors.append(f'{path}: {dataset.name} is a registered dataset')
-            continue
-        selected[dataset.name] = (dataset, 'config')
 
     if len(errors) > 0:
         raise SelectionError('\n'.join(errors))
@@ -311,8 +253,6 @@ class TestPlan:
     ----------
     context : pypeit_test.steps.Context
         The dataset and run.
-    origin : str
-        ``registered``, ``config`` or ``unregistered``.
     steps : list of pypeit_test.steps.Step
         The steps to run, in order.
     requested : list of str
@@ -322,19 +262,15 @@ class TestPlan:
         Maps each step's label to the labels of the planned steps it requires.
     unit_dir, vet_dir : pathlib.Path, optional
         The dataset's ``unit/`` and ``vet/`` tests, if requested and present.
-    notes : list of str
-        Remarks for the report, e.g. stages skipped for an unregistered dataset.
     complete : bool
         The plan runs every step the dataset has.
     """
     context: steps.Context
-    origin: str
     steps: list
     requested: list
     depends: dict
     unit_dir: Path | None = None
     vet_dir: Path | None = None
-    notes: list = dataclasses.field(default_factory=list)
     complete: bool = False
 
     @property
@@ -347,9 +283,10 @@ class TestPlan:
     @property
     def name(self):
         """
-        The dataset's name, followed by ``(unregistered)`` if it isn't registered.
+        The dataset's name, followed by ``(not in development tests)`` if it isn't.
         """
-        return self.dataset.name + ('' if self.origin == 'registered' else ' (unregistered)')
+        suffix = '' if self.dataset.development_test else ' (not in development tests)'
+        return self.dataset.name + suffix
 
     def is_empty(self):
         """
@@ -373,7 +310,8 @@ class TestPlan:
             The plan.
         """
         return {
-            'name': self.dataset.name, 'origin': self.origin, 'raw': self.dataset.raw,
+            'name': self.dataset.name, 'development_test': self.dataset.development_test,
+            'raw': self.dataset.raw,
             'needs_raw': self.needs_raw(), 'workdir': str(self.context.workdir),
             'steps': [
                 {
@@ -384,14 +322,12 @@ class TestPlan:
                 for s in self.steps
             ],
             'unit': None if self.unit_dir is None else str(self.unit_dir),
-            'vet': None if self.vet_dir is None else str(self.vet_dir),
-            'notes': self.notes
+            'vet': None if self.vet_dir is None else str(self.vet_dir)
         }
 
 
 def expand_plan(
-    dataset, origin, types, outputdir, kinds=None, no_deps=False, coverage=False,
-    ignore_calibs=False
+    dataset, types, outputdir, kinds=None, no_deps=False, coverage=False, ignore_calibs=False
 ):
     """
     Expand a dataset into its plan for the requested test types.
@@ -405,8 +341,6 @@ def expand_plan(
     ----------
     dataset : pypeit_test.config.Dataset
         The dataset.
-    origin : str
-        ``registered``, ``config`` or ``unregistered``.
     types : list of str
         The test types, from :func:`expand_test_types`.
     outputdir : pathlib.Path
@@ -432,21 +366,10 @@ def expand_plan(
     """
     context = steps.Context(
         dataset=dataset, workdir=outputdir / dataset.instrument / dataset.setup,
-        redux_out=outputdir, default_unregistered=(origin == 'unregistered'),
-        coverage=coverage, ignore_calibs=ignore_calibs
+        redux_out=outputdir, coverage=coverage, ignore_calibs=ignore_calibs
     )
     ordered, depends = order_steps(steps.build_steps(context))
     stages = {stage for name in types for stage in test_types()[name]}
-    notes = []
-    if origin == 'unregistered':
-        dropped = sorted(stages - {'PREP', 'REDUCE'})
-        if len(dropped) > 0:
-            notes.append(
-                f'Stages {", ".join(dropped)} are skipped: an unregistered dataset is only '
-                'set up and reduced'
-            )
-        stages &= {'PREP', 'REDUCE'}
-
     if kinds is None:
         requested = [s.label for s in ordered if s.stage in stages]
         selected = set(requested)
@@ -469,9 +392,9 @@ def expand_plan(
     if directory is not None and 'VET' in stages and (directory / 'vet').is_dir():
         vet_dir = directory / 'vet'
     return TestPlan(
-        context=context, origin=origin, steps=planned, requested=requested,
+        context=context, steps=planned, requested=requested,
         depends={s.label: [d for d in depends[s.label] if d in selected] for s in planned},
-        unit_dir=unit_dir, vet_dir=vet_dir, notes=notes,
+        unit_dir=unit_dir, vet_dir=vet_dir,
         complete=(len(planned) == len(ordered) and len(ordered) > 0)
     )
 
@@ -485,8 +408,8 @@ def build_plans(
 
     Parameters
     ----------
-    datasets : list of tuple
-        ``(dataset, origin)``, from :func:`select_datasets`.
+    datasets : list of pypeit_test.config.Dataset
+        The datasets, from :func:`select_datasets`.
     types, outputdir, kinds, no_deps, coverage, ignore_calibs
         As for :func:`expand_plan`.
 
@@ -519,10 +442,10 @@ def build_plans(
             raise SelectionError('\n'.join(errors))
     plans = [
         expand_plan(
-            dataset, origin, types, outputdir, kinds=kinds, no_deps=no_deps,
-            coverage=coverage, ignore_calibs=ignore_calibs
+            dataset, types, outputdir, kinds=kinds, no_deps=no_deps, coverage=coverage,
+            ignore_calibs=ignore_calibs
         )
-        for dataset, origin in datasets
+        for dataset in datasets
     ]
     if kinds is not None and all(len(p.requested) == 0 for p in plans):
         raise SelectionError(f'No selected dataset has a step of kind {", ".join(kinds)}')
@@ -803,7 +726,8 @@ class DatasetResult:
         disk use can be recorded in ``timings.json``.
         """
         return (
-            self.plan.origin == 'registered' and self.plan.complete and len(self.errors) == 0
+            self.plan.dataset.development_test and self.plan.complete
+            and len(self.errors) == 0
             and all(r.status == 'passed' for r in self.steps) and self.disk is not None
         )
 
@@ -1150,7 +1074,6 @@ def report_lines(run, detailed=True):
             f'        Output: {plan.context.workdir}',
             f'    Space used: {result.disk} KiB'
         ]
-        lines += [f'          Note: {note}' for note in plan.notes]
         lines += [f'         Error: {error}' for error in result.errors]
         for pytest_result in [result.unit, result.vet]:
             if pytest_result is not None:
@@ -1346,7 +1269,7 @@ def load_selection(pargs, outputdir):
     types : list of str
         The test types.
     registered : list of pypeit_test.config.Dataset
-        The registered datasets.
+        Every dataset.
     plans : list of TestPlan
         The plans of the selected datasets that run something.
 
@@ -1363,10 +1286,7 @@ def load_selection(pargs, outputdir):
         raise SelectionError(
             'Invalid dataset configuration (see pypeit_test validate):\n' + '\n'.join(errors)
         )
-    datasets = select_datasets(
-        registered, instruments=pargs.instruments, setups=pargs.setups,
-        unregistered=pargs.unregistered, configs=pargs.config
-    )
+    datasets = select_datasets(registered, instruments=pargs.instruments, setups=pargs.setups)
     plans = build_plans(
         datasets, types, outputdir, kinds=parse_kinds(pargs.steps), no_deps=pargs.no_deps,
         coverage=pargs.coverage is not None, ignore_calibs=pargs.do_not_reuse_calibs
@@ -1418,8 +1338,6 @@ def plan_command(pargs):
             print(f'    {step.stage:9} {step.label:28} {step.description()}{after_text}{added}')
         if plan.vet_dir is not None:
             print(f'    vet tests: {plan.vet_dir}')
-        for note in plan.notes:
-            print(f'    Note: {note}')
     print(f'\n{len(plans)} dataset(s); raw directories needed ({len(raw_dirs)}):')
     for raw in raw_dirs:
         print(f'    {raw}')
@@ -1515,7 +1433,9 @@ def run(pargs):
         r.plan.dataset.name: {'duration': round(r.duration(), 1), 'disk': r.disk}
         for r in run_result.datasets if r.fully_measured()
     }
-    updated = timings.update(reference, measured, [d.name for d in registered])
+    updated = timings.update(
+        reference, measured, [d.name for d in registered if d.development_test]
+    )
     updated_file = outputdir / 'timings.json'
     timings.write(
         updated_file, updated,

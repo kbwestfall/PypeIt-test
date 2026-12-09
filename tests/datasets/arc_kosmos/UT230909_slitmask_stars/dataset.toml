@@ -2,6 +2,7 @@
 
 instrument = "arc_kosmos"
 setup = "UT230909_slitmask_stars"
+development_test = true
 
 [[reduce]]
 pypeit_file = "arc_kosmos_ut230909_slitmask_stars.pypeit"

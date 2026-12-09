@@ -2,6 +2,7 @@
 
 instrument = "tng_dolores"
 setup = "LRR"
+development_test = true
 
 [[reduce]]
 pypeit_file = "tng_dolores_lrr.pypeit"

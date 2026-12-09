@@ -19,12 +19,19 @@
 #
 # A dataset with no [[reduce]] is data-only: it registers raw data used only by its
 # unit/ tests, and can have no other steps.
+#
+# Only datasets with development_test = true are run by a full `pypeit_test` run, by
+# -i <instrument>, or by a bare -s <setup>.  Without it, the dataset runs only when
+# named as -s <instrument>/<setup>; this is for datasets kept as examples rather than
+# as development tests.  Either way, the raw data must be hosted with the rest of
+# RAW_DATA.
 
 instrument = "shane_kast_blue"   # the instrument name; must match the directory name
 setup = "600_4310_d55"           # the setup name; must match the directory name
 # raw = "shane_kast_blue/600_4310_d55"   # optional: the raw data, relative to RAW_DATA;
 #                                        # defaults to <instrument>/<setup>
 # tags = ["longslit", "optical"]         # optional: labels for selecting datasets
+development_test = true          # optional: run in the development tests; default false
 
 # ---- PREP ---------------------------------------------------------------------------
 

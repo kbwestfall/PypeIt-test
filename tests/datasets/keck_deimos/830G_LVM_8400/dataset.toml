@@ -2,6 +2,7 @@
 
 instrument = "keck_deimos"
 setup = "830G_LVM_8400"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_deimos_830g_lvm_8400.pypeit"

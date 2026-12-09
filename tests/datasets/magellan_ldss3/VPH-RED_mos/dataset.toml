@@ -2,6 +2,7 @@
 
 instrument = "magellan_ldss3"
 setup = "VPH-RED_mos"
+development_test = true
 
 [[reduce]]
 pypeit_file = "magellan_ldss3_vph-red_mos.pypeit"

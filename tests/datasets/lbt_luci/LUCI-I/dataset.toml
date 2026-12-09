@@ -2,6 +2,7 @@
 
 instrument = "lbt_luci"
 setup = "LUCI-I"
+development_test = true
 
 [[reduce]]
 pypeit_file = "lbt_luci_luci-i.pypeit"

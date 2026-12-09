@@ -2,6 +2,7 @@
 
 instrument = "not_alfosc"
 setup = "grism4_nobin"
+development_test = true
 
 [[reduce]]
 pypeit_file = "not_alfosc_grism4_nobin.pypeit"

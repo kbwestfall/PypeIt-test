@@ -2,6 +2,7 @@
 
 instrument = "int_ids_redplus2"
 setup = "r632v_1x1"
+development_test = true
 
 [[reduce]]
 pypeit_file = "int_ids_redplus2_r632v_1x1.pypeit"

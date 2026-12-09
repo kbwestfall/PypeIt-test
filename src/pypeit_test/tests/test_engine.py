@@ -48,8 +48,7 @@ if name == 'run_pypeit':
 elif name == 'pypeit_setup':
     instr = args[args.index('-s') + 1]
     out = Path(args[args.index('--output_path') + 1])
-    for cfg in os.environ.get('FAKE_CONFIGS', 'A').split(','):
-        touch(out / f'{instr}_{cfg}' / f'{instr}_{cfg}.pypeit')
+    touch(out / f'{instr}_A' / f'{instr}_A.pypeit')
 elif name == 'pypeit_sensfunc':
     touch('sens_frame.fits')
 elif name == 'pypeit_flux_setup':
@@ -86,8 +85,9 @@ def _write(path, text):
     return path
 
 
-def _dataset_toml(instrument, setup, body):
-    return f'instrument = "{instrument}"\nsetup = "{setup}"\n\n' + textwrap.dedent(body)
+def _dataset_toml(instrument, setup, body, development_test=True):
+    flag = 'development_test = true\n' if development_test else ''
+    return f'instrument = "{instrument}"\nsetup = "{setup}"\n{flag}\n' + textwrap.dedent(body)
 
 
 @pytest.fixture
@@ -99,7 +99,10 @@ def suite(tmp_path, monkeypatch, fake_test_root):
 
     - ``inst_a/setup1``: reduce, step_by_step, sensfunc, flux and two QL runs, one
       using the reduction's calibrations;
-    - ``inst_a/setup2`` and ``inst_b/setup1``: reduce only.
+    - ``inst_a/setup2`` and ``inst_b/setup1``: reduce only;
+    - ``inst_a/setup3`` and ``inst_c/example``: reduce only, but not in the development
+      tests;
+    - ``inst_a/no_toml``: a directory with input files but no ``dataset.toml``.
 
     Returns
     -------
@@ -109,7 +112,11 @@ def suite(tmp_path, monkeypatch, fake_test_root):
     """
     root = tmp_path / 'suite'
     datasets = root / 'tests' / 'datasets'
-    for name in ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1']:
+    names = [
+        'inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1', 'inst_a/setup3', 'inst_c/example',
+        'inst_a/no_toml'
+    ]
+    for name in names:
         instrument, setup = name.split('/')
         _write(root / 'RAW_DATA' / instrument / setup / 'f1.fits.gz', 'raw')
         _write(datasets / instrument / setup / f'{instrument}_{setup}.pypeit', PYPEIT_FILE)
@@ -139,11 +146,12 @@ def suite(tmp_path, monkeypatch, fake_test_root):
     toml = datasets / 'inst_a' / 'setup1' / 'dataset.toml'
     _write(toml, _dataset_toml('inst_a', 'setup1', body))
     _write(datasets / 'inst_a' / 'setup1' / 'inst_a_setup1.flux', 'flux file')
-    for name in ['inst_a/setup2', 'inst_b/setup1']:
+    for name in ['inst_a/setup2', 'inst_b/setup1', 'inst_a/setup3', 'inst_c/example']:
         instrument, setup = name.split('/')
         body = f'[[reduce]]\npypeit_file = "{instrument}_{setup}.pypeit"\n'
         toml = datasets / instrument / setup / 'dataset.toml'
-        _write(toml, _dataset_toml(instrument, setup, body))
+        development_test = name in ['inst_a/setup2', 'inst_b/setup1']
+        _write(toml, _dataset_toml(instrument, setup, body, development_test=development_test))
 
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
@@ -157,7 +165,6 @@ def suite(tmp_path, monkeypatch, fake_test_root):
     monkeypatch.setenv('PYPEIT_TST', str(root))
     monkeypatch.delenv('FAKE_FAIL', raising=False)
     monkeypatch.delenv('FAKE_NO_OUTPUT', raising=False)
-    monkeypatch.delenv('FAKE_CONFIGS', raising=False)
     return {'root': root, 'record': record, 'out': tmp_path / 'out'}
 
 
@@ -192,10 +199,6 @@ def _registered():
     return datasets
 
 
-def _names(selected):
-    return [(d.name, origin) for d, origin in selected]
-
-
 # ---------------------------------------------------------------------------------------
 # Test types and selection
 
@@ -212,12 +215,12 @@ def test_expand_test_types():
         engine.expand_test_types(['reduction'])
 
 
-def test_select_everything_by_default(suite):
+def test_select_development_tests_by_default(suite):
     selected = engine.select_datasets(_registered())
-    assert _names(selected) == [
-        ('inst_a/setup1', 'registered'), ('inst_a/setup2', 'registered'),
-        ('inst_b/setup1', 'registered')
-    ], 'with no filters, every registered dataset should be selected, sorted by name'
+    assert [d.name for d in selected] == ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1'], (
+        'with no filters, every dataset in the development tests should be selected, '
+        'sorted by name'
+    )
 
 
 @pytest.mark.parametrize('instruments, setups, expected', [
@@ -226,60 +229,29 @@ def test_select_everything_by_default(suite):
     (['inst_b'], ['setup1'], ['inst_b/setup1']),
     (None, ['inst_a/setup2'], ['inst_a/setup2']),
     (['inst_b'], ['inst_a/setup2'], ['inst_a/setup2', 'inst_b/setup1']),
+    (None, ['inst_a/setup3'], ['inst_a/setup3']),
+    (['inst_a'], ['inst_c/example'], ['inst_a/setup1', 'inst_a/setup2', 'inst_c/example']),
 ])
 def test_selection_rules(suite, instruments, setups, expected):
     selected = engine.select_datasets(_registered(), instruments=instruments, setups=setups)
-    assert [d.name for d, _ in selected] == expected, (
-        f'-i {instruments} -s {setups} should select {expected}'
+    assert [d.name for d in selected] == expected, (
+        f'-i {instruments} -s {setups} should select {expected}; a dataset outside the '
+        'development tests only when named as instrument/setup'
     )
 
 
 @pytest.mark.parametrize('instruments, setups, message', [
-    (['inst_c'], None, 'Unknown instrument "inst_c"'),
-    (None, ['setup9'], 'No dataset of any instrument has setup "setup9"'),
-    (['inst_b'], ['setup2'], 'No dataset of inst_b has setup "setup2"'),
-    (['inst_a', 'inst_b'], ['setup2'], 'Instrument "inst_b" has none of the setups setup2'),
-    (None, ['inst_a/setup9'], 'Unknown dataset "inst_a/setup9"; .* --unregistered'),
+    (['inst_d'], None, 'Unknown instrument "inst_d"'),
+    (['inst_c'], None, 'Instrument "inst_c" has no dataset in the development tests'),
+    (None, ['setup9'], 'No dataset in the development tests has setup "setup9"$'),
+    (None, ['example'], r'setup "example" \(inst_c/example not in the development tests'),
+    (['inst_b'], ['setup2'], 'Instrument "inst_b" has none of the setups setup2'),
+    (None, ['inst_a/setup9'], 'Unknown dataset "inst_a/setup9": there is no .*dataset.toml'),
+    (None, ['inst_a/no_toml'], 'Unknown dataset "inst_a/no_toml"'),
 ])
 def test_selection_errors(suite, instruments, setups, message):
     with pytest.raises(engine.SelectionError, match=message):
         engine.select_datasets(_registered(), instruments=instruments, setups=setups)
-
-
-def test_select_unregistered(suite):
-    raw = suite['root'] / 'RAW_DATA' / 'shane_kast_blue' / 'new_setup'
-    raw.mkdir(parents=True)
-    selected = engine.select_datasets(
-        _registered(), setups=['shane_kast_blue/new_setup'], unregistered=True
-    )
-    assert _names(selected) == [('shane_kast_blue/new_setup', 'unregistered')], (
-        'an existing raw directory should be selected as an unregistered dataset'
-    )
-    dataset = selected[0][0]
-    assert [s.kind for s in dataset.steps] == ['pypeit_setup', 'reduce'], (
-        'the default dataset should run pypeit_setup and reduce'
-    )
-
-    with pytest.raises(engine.SelectionError, match='must be a PypeIt spectrograph name'):
-        engine.select_datasets(_registered(), setups=['inst_a/setup9'], unregistered=True)
-    with pytest.raises(engine.SelectionError, match='no raw directory'):
-        engine.select_datasets(
-            _registered(), setups=['shane_kast_blue/missing'], unregistered=True
-        )
-
-
-def test_select_config(suite, tmp_path):
-    toml = _write(tmp_path / 'trial' / 'inst_c' / 'setup1' / 'dataset.toml',
-                  _dataset_toml('inst_c', 'setup1', ''))
-    selected = engine.select_datasets(_registered(), configs=[toml])
-    assert _names(selected) == [('inst_c/setup1', 'config')], (
-        '--config alone should select only its dataset'
-    )
-
-    registered = _write(tmp_path / 'trial' / 'inst_a' / 'setup1' / 'dataset.toml',
-                        _dataset_toml('inst_a', 'setup1', ''))
-    with pytest.raises(engine.SelectionError, match='is a registered dataset'):
-        engine.select_datasets(_registered(), configs=[registered])
 
 
 # ---------------------------------------------------------------------------------------
@@ -336,7 +308,7 @@ def test_order_rejects_a_cycle():
 def _plan(suite, types, kinds=None, no_deps=False):
     dataset = [d for d in _registered() if d.name == 'inst_a/setup1'][0]
     return engine.expand_plan(
-        dataset, 'registered', types, suite['out'], kinds=kinds, no_deps=no_deps
+        dataset, types, suite['out'], kinds=kinds, no_deps=no_deps
     )
 
 
@@ -366,7 +338,7 @@ def test_plan_steps_adds_requirements(suite):
 
 
 def test_build_plans_checks_kinds(suite):
-    datasets = [(d, 'registered') for d in _registered()]
+    datasets = _registered()
     with pytest.raises(engine.SelectionError, match='Unknown step kind "fluxing"'):
         engine.build_plans(datasets, ['afterburn'], suite['out'], kinds=['fluxing'])
     with pytest.raises(engine.SelectionError, match='which the requested test types'):
@@ -543,28 +515,26 @@ def test_dataset_pytest_stages(suite, monkeypatch):
     assert f'FAILED {failed[0]}' in report.read_text(), 'the report should list the failed test'
 
 
-def test_unregistered(suite, monkeypatch):
-    (suite['root'] / 'RAW_DATA' / 'shane_kast_blue' / 'new_setup').mkdir(parents=True)
-    args = ['--engine', 'new', '-o', suite['out'], '-s', 'shane_kast_blue/new_setup',
-            '--unregistered']
-    assert _run(monkeypatch, 'reduce', 'afterburn', *args) == 0, (
-        'the unregistered dataset should be set up and reduced'
+def test_dataset_outside_development_tests(suite, monkeypatch):
+    args = ['--engine', 'new', '-o', suite['out']]
+    assert _run(monkeypatch, 'reduce', *args) == 0, 'the full run should pass'
+    assert not (suite['out'] / 'inst_a' / 'setup3').exists(), (
+        'a full run should not include a dataset outside the development tests'
     )
-    expected = {'pypeit_setup': 'passed', 'reduce': 'passed'}
-    assert _state(suite, 'shane_kast_blue/new_setup') == expected, (
-        'the default dataset should run pypeit_setup and reduce'
-    )
-    assert timings.load(suite['out'] / 'timings.json') == {}, (
-        'an unregistered dataset should not be measured'
+    assert not (suite['out'] / 'inst_a' / 'no_toml').exists(), (
+        'a directory without a dataset.toml should be ignored'
     )
 
-    monkeypatch.setenv('FAKE_CONFIGS', 'A,B')
     report = suite['out'] / 'report.txt'
-    assert _run(monkeypatch, 'reduce', *args, '-r', report) == 1, (
-        'more than one configuration should fail pypeit_setup'
+    assert _run(monkeypatch, 'reduce', *args, '-s', 'inst_a/setup3', '-r', report) == 0, (
+        'a dataset outside the development tests should run when named'
     )
-    assert 'an unregistered dataset must have exactly one' in report.read_text(), (
-        'the report should say why'
+    assert _state(suite, 'inst_a/setup3') == {'reduce': 'passed'}, 'its reduction should run'
+    assert 'inst_a/setup3 (not in development tests)' in report.read_text(), (
+        'the report should mark it'
+    )
+    assert 'inst_a/setup3' not in timings.load(suite['out'] / 'timings.json'), (
+        'it should not be measured'
     )
 
 
@@ -687,7 +657,7 @@ def test_timings_update_and_order():
     updated = timings.update(reference, {'a/1': {'duration': 50., 'disk': 2}},
                              ['a/1', 'b/1', 'new/1'])
     assert updated == {'a/1': {'duration': 50., 'disk': 2}, 'b/1': {'duration': 30., 'disk': 1}}, (
-        'measured datasets should replace the reference values, and unregistered ones go'
+        'measured datasets should replace the reference values, and datasets not listed go'
     )
     assert timings.order(['new/1', 'a/1', 'b/1'], reference) == ['b/1', 'a/1', 'new/1'], (
         'the slowest datasets should come first, and unknown ones last'

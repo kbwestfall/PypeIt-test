@@ -2,6 +2,7 @@
 
 instrument = "mmt_binospec"
 setup = "Longslit_G600"
+development_test = true
 
 [[reduce]]
 pypeit_file = "mmt_binospec_longslit_g600.pypeit"

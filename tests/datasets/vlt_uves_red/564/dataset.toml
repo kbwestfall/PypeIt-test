@@ -2,6 +2,7 @@
 
 instrument = "vlt_uves_red"
 setup = "564"
+development_test = true
 
 [[reduce]]
 pypeit_file = "vlt_uves_red_564.pypeit"

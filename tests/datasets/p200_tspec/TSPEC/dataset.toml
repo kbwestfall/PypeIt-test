@@ -2,6 +2,7 @@
 
 instrument = "p200_tspec"
 setup = "TSPEC"
+development_test = true
 
 [[reduce]]
 pypeit_file = "p200_tspec_tspec.pypeit"

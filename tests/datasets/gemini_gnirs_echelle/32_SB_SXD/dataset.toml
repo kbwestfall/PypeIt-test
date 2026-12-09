@@ -2,6 +2,7 @@
 
 instrument = "gemini_gnirs_echelle"
 setup = "32_SB_SXD"
+development_test = true
 
 [[reduce]]
 pypeit_file = "gemini_gnirs_echelle_32_sb_sxd.pypeit"

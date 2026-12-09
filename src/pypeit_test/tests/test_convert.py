@@ -85,7 +85,7 @@ def test_conversion(checkout):
     kast = paths.dataset_dir('shane_kast_blue', '600_A')
     assert (kast / 'dataset.toml').read_text() == (
         convert.generated_marker() + '\n\n'
-        'instrument = "shane_kast_blue"\nsetup = "600_A"\n\n'
+        'instrument = "shane_kast_blue"\nsetup = "600_A"\ndevelopment_test = true\n\n'
         '[[reduce]]\npypeit_file = "shane_kast_blue_600_a.pypeit"\n\n'
         '[[sensfunc]]\nstd_file = "Science/spec1d_*std*.fits"\nsens_file = "kast.sens"\n\n'
         '[[flux]]\nfile = "shane_kast_blue_600_a.flux"\n\n'
@@ -151,6 +151,18 @@ def test_registry_change_is_detected_and_reconverted(checkout):
         f'An unconverted registry change should be reported: {differences}'
     convert.convert(registry=reg)
     assert convert.check_equivalence(registry=reg) == [], 'Converting again should fix it'
+
+
+def test_registry_dataset_must_be_a_development_test(checkout):
+    reg = _registry()
+    convert.convert(registry=reg)
+    toml_file = paths.dataset_dir('shane_kast_blue', '600_A') / 'dataset.toml'
+    toml_file.write_text(toml_file.read_text().replace('development_test = true\n', ''))
+    differences = convert.check_equivalence(registry=reg)
+    assert differences == ['shane_kast_blue/600_A: development_test is not true, but the '
+                           'registry runs it'], (
+        f'A registry dataset left out of the development tests should be reported: {differences}'
+    )
 
 
 def test_registry_order_that_kinds_cannot_express(checkout):

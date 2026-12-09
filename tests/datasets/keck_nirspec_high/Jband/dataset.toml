@@ -2,6 +2,7 @@
 
 instrument = "keck_nirspec_high"
 setup = "Jband"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_nirspec_high_jband.pypeit"

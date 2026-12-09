@@ -2,6 +2,7 @@
 
 instrument = "keck_lris_red_mark4"
 setup = "multi_600_10000_slitmask"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_lris_red_mark4_multi_600_10000_slitmask.pypeit"

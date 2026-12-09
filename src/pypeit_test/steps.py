@@ -51,9 +51,6 @@ class Context:
         The dataset's output directory, ``<redux_out>/<instrument>/<setup>``.
     redux_out : pathlib.Path
         The run's output directory.
-    default_unregistered : bool, optional
-        The dataset is the default one built for an unregistered raw directory, which
-        must contain exactly one configuration.
     coverage : bool, optional
         Run the PypeIt scripts under ``coverage``.
     ignore_calibs : bool, optional
@@ -62,7 +59,6 @@ class Context:
     dataset: object
     workdir: Path
     redux_out: Path
-    default_unregistered: bool = False
     coverage: bool = False
     ignore_calibs: bool = False
 
@@ -698,10 +694,8 @@ def _frame_label(frame):
 
 class PypeItSetup(Step):
     """
-    Run ``pypeit_setup`` to write the ``.pypeit`` file the main reduction uses.
-
-    For the default dataset of an unregistered raw directory, the step fails if
-    ``pypeit_setup`` finds more than one configuration.
+    Run ``pypeit_setup`` to write the ``.pypeit`` file the main reduction uses (that of
+    configuration A).
     """
     reads_raw = True
 
@@ -719,19 +713,6 @@ class PypeItSetup(Step):
     def outputs(self):
         pypeit_file = self.context.pypeit_file()
         return [(pypeit_file.parent, pypeit_file.name)]
-
-    def output_problems(self):
-        problems = super().output_problems()
-        if self.context.default_unregistered:
-            instr = self.dataset.instrument
-            found = sorted(self.context.workdir.glob(f'{instr}_*/{instr}_*.pypeit'))
-            if len(found) > 1:
-                configs = ', '.join(p.stem[len(instr)+1:] for p in found)
-                problems.append(
-                    f'pypeit_setup found {len(found)} configurations ({configs}) in '
-                    f'{self.context.raw_dir}; an unregistered dataset must have exactly one'
-                )
-        return problems
 
 
 class CalibStepByStep(Step):

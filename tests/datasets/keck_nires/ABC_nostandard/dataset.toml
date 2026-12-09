@@ -2,6 +2,7 @@
 
 instrument = "keck_nires"
 setup = "ABC_nostandard"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_nires_abc_nostandard.pypeit"

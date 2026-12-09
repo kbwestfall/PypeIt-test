@@ -2,6 +2,7 @@
 
 instrument = "magellan_fire"
 setup = "FIRE_Echelle"
+development_test = true
 
 [[reduce]]
 pypeit_file = "magellan_fire_fire_echelle.pypeit"

@@ -2,6 +2,7 @@
 
 instrument = "mmt_binospec_ifu"
 setup = "G270_Sky"
+development_test = true
 
 [[reduce]]
 pypeit_file = "mmt_binospec_ifu_g270_sky.pypeit"

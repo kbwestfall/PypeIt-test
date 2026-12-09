@@ -2,6 +2,7 @@
 
 instrument = "apf_levy"
 setup = "N_decker"
+development_test = true
 
 [[reduce]]
 pypeit_file = "apf_levy_n_decker.pypeit"

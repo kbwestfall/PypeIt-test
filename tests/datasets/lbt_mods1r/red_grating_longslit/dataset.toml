@@ -2,6 +2,7 @@
 
 instrument = "lbt_mods1r"
 setup = "red_grating_longslit"
+development_test = true
 
 [[reduce]]
 pypeit_file = "lbt_mods1r_red_grating_longslit.pypeit"

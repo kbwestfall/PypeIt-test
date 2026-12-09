@@ -2,6 +2,7 @@
 
 instrument = "keck_lris_red"
 setup = "mulit_831_8200_d560"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_lris_red_mulit_831_8200_d560.pypeit"

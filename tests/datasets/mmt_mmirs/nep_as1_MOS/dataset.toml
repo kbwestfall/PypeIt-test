@@ -2,6 +2,7 @@
 
 instrument = "mmt_mmirs"
 setup = "nep_as1_MOS"
+development_test = true
 
 [[reduce]]
 pypeit_file = "mmt_mmirs_nep_as1_mos.pypeit"

@@ -2,6 +2,7 @@
 
 instrument = "gemini_gmos"
 setup = "GN_E2V_MULTI_R400_600"
+development_test = true
 
 [[reduce]]
 pypeit_file = "gemini_gmos_gn_e2v_multi_r400_600.pypeit"

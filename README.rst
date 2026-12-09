@@ -249,14 +249,28 @@ write to ``<outputdir>/pytest/``.  The quick-look calibrations that
 ``tools/build_ql_calibs`` builds go to the dataset's own ``QL_CALIB`` directory,
 not a shared ``<outputdir>/QL_CALIB``.
 
+**Which datasets exist.**  A dataset is a directory
+``tests/datasets/<instrument>/<setup>/`` with a ``dataset.toml``; directories without
+one are ignored, and can't be run.  A dataset is part of the *development tests* only
+if its ``dataset.toml`` sets ``development_test = true`` (the default is false).  The
+others are kept as examples, with their input files, for users to check out: they are
+validated like the rest, but run only when named explicitly, and are left out of the
+timings.  The raw data of every dataset, in the development tests or not, must be
+hosted with the rest of ``RAW_DATA``.
+
 **Selecting datasets.**  The rules of ``-i`` and ``-s`` are strict:
 
-- ``-i`` selects all the datasets of each instrument; an unknown instrument is an
-  error.
-- ``-s instrument/setup`` selects that dataset; an unknown one is an error.
-- ``-s setup`` (no instrument) selects the datasets of that name across all
-  instruments, or among the ``-i`` instruments if given.  A name that matches nothing is
-  an error, as is an ``-i`` instrument that has none of the named setups.
+- With neither, every dataset in the development tests is selected.
+- ``-i`` selects the datasets of each instrument that are in the development tests.
+  An unknown instrument is an error, as is one with no such dataset.
+- ``-s setup`` (no instrument) selects the datasets of that name in the development
+  tests, across all instruments, or among the ``-i`` instruments if given.  A name that
+  matches nothing is an error, as is an ``-i`` instrument that has none of the named
+  setups.
+- ``-s instrument/setup`` selects that dataset, whether or not it is in the development
+  tests; this is the only way to run one that isn't.  An unknown dataset is an error.
+
+Reports mark a dataset outside the development tests "(not in development tests)".
 
 **Selecting steps.**
 
@@ -281,21 +295,9 @@ not a shared ``<outputdir>/QL_CALIB``.
     $ pypeit_test plan reduce afterburn -i gemini_gmos
     $ pypeit_test plan --json all
 
-**Datasets that aren't registered.**
-
-- ``--unregistered`` lets ``-s instrument/setup`` name a raw directory,
-  ``RAW_DATA/<instrument>/<setup>``, that has no ``dataset.toml``.  The instrument must
-  be a PypeIt spectrograph.  The dataset is set up with ``pypeit_setup``, which must find
-  exactly one configuration, and reduced; no other stages run for it.
-- ``--config path/to/<instrument>/<setup>/dataset.toml`` runs a dataset defined by a
-  ``dataset.toml`` kept outside ``tests/datasets``, with its input files beside it,
-  exactly like a registered one.  This is how to try out a dataset before adding it.
-
-Reports mark both kinds "(unregistered)", and they are left out of the timings.
-
-**Timings.**  ``timings.json``, at the top level of the repository, records each
-registered dataset's run time and disk use, as measured on Nautilus; the new engine
-uses it to start the slowest datasets first.  Every run writes an updated copy,
+**Timings.**  ``timings.json``, at the top level of the repository, records the run
+time and disk use of each dataset in the development tests, as measured on Nautilus;
+the new engine uses it to start the slowest datasets first.  Every run writes an updated copy,
 ``<outputdir>/timings.json``, with the values it measured for each dataset whose steps
 all ran and passed, and its report lists the significant differences.  To compare
 them again, with other thresholds:
@@ -604,7 +606,7 @@ Additional Options
                        [-s SETUPS [SETUPS ...]] [--debug] [-p] [-m] [-t THREADS]
                        [-q] [-v] [--coverage COVERAGE] [-r REPORT] [-c CSV] [-w]
                        [--engine {old,new}] [--steps STEPS] [--reuse] [--no-deps]
-                       [--unregistered] [--config CONFIG [CONFIG ...]] [--json]
+                       [--json]
                        tests [tests ...]
 
     Run pypeit tests on a set of instruments. Typical call for testing pypeit when
@@ -673,11 +675,4 @@ Additional Options
                             False)
       --no-deps             New engine only: run exactly the --steps kinds, on
                             whatever products exist. (default: False)
-      --unregistered        New engine only: let -s instr/setup name a raw
-                            directory that has no dataset.toml; it is set up with
-                            pypeit_setup and reduced. (default: False)
-      --config CONFIG [CONFIG ...]
-                            New engine only: also run the datasets defined by
-                            these dataset.toml files, kept outside tests/datasets.
-                            (default: None)
       --json                With plan: print the plan as JSON. (default: False)

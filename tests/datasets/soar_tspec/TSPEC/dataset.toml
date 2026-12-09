@@ -2,6 +2,7 @@
 
 instrument = "soar_tspec"
 setup = "TSPEC"
+development_test = true
 
 [[reduce]]
 pypeit_file = "soar_tspec_tspec.pypeit"

@@ -2,6 +2,7 @@
 
 instrument = "magellan_mage"
 setup = "1x1"
+development_test = true
 
 [[reduce]]
 pypeit_file = "magellan_mage_1x1.pypeit"

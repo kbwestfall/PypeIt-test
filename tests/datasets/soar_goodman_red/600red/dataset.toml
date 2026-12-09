@@ -2,6 +2,7 @@
 
 instrument = "soar_goodman_red"
 setup = "600red"
+development_test = true
 
 [[reduce]]
 pypeit_file = "soar_goodman_red_600red.pypeit"

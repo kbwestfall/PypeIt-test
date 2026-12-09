@@ -2,6 +2,7 @@
 
 instrument = "keck_kcwi"
 setup = "large_bl"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_kcwi_large_bl.pypeit"

@@ -2,6 +2,7 @@
 
 instrument = "shane_hamspec"
 setup = "Hamilton"
+development_test = true
 
 [[reduce]]
 pypeit_file = "shane_hamspec_hamilton.pypeit"

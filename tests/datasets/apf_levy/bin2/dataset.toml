@@ -2,6 +2,7 @@
 
 instrument = "apf_levy"
 setup = "bin2"
+development_test = true
 
 [[reduce]]
 pypeit_file = "apf_levy_bin2.pypeit"

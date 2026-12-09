@@ -2,6 +2,7 @@
 
 instrument = "keck_mosfire"
 setup = "J_multi"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_mosfire_j_multi.pypeit"

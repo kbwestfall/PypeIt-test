@@ -2,6 +2,7 @@
 
 instrument = "keck_deimos"
 setup = "830G_M_9000_dither"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_deimos_830g_m_9000_dither.pypeit"

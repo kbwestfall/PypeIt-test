@@ -2,6 +2,7 @@
 
 instrument = "keck_deimos"
 setup = "900ZD_M_6000"
+development_test = true
 
 [[reduce]]
 pypeit_file = "keck_deimos_900zd_m_6000.pypeit"

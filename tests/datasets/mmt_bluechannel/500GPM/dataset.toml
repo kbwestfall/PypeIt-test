@@ -2,6 +2,7 @@
 
 instrument = "mmt_bluechannel"
 setup = "500GPM"
+development_test = true
 
 [[reduce]]
 pypeit_file = "mmt_bluechannel_500gpm.pypeit"

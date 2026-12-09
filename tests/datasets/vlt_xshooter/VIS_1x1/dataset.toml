@@ -2,6 +2,7 @@
 
 instrument = "vlt_xshooter"
 setup = "VIS_1x1"
+development_test = true
 
 [[reduce]]
 pypeit_file = "vlt_xshooter_vis_1x1.pypeit"
