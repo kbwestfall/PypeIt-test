@@ -58,16 +58,6 @@ def test_load_nirspec():
     except:
         pytest.fail('NIRSPEC test data section failed.')
 
-def test_load_kast():
-    ifile = os.path.join(paths.raw_data_dir(), 'shane_kast_blue', '600_4310_d55',
-                         'b1.fits.gz')
-    try:
-        # First amplifier
-        data_img = grab_img('shane_kast_blue', ifile)
-    except:
-        pytest.fail('Shane Kast test data section failed.')
-
-
 def test_load_vlt_xshooter_uvb():
     ifile = os.path.join(paths.raw_data_dir(), 'vlt_xshooter',
                          'UVB_1x1','XSHOO.2010-04-28T05:34:32.723.fits.gz')
@@ -202,4 +192,3 @@ def test_load_mmt_binospec():
         data_img = grab_img('mmt_binospec', ifile)
     except:
         pytest.fail('MMT Binospec test data section failed: {0}'.format(ifile))
-

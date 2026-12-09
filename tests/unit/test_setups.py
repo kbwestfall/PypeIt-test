@@ -304,13 +304,6 @@ def test_setup_keck_lris_blue_orig_multiconfig():
     shutil.rmtree(output_path)
 
 
-def test_setup_shane_kast_blue():
-    spec = 'shane_kast_blue'
-    setup = '600_4310_d55'
-    generic_setup_test(spec, setup)
-    generic_setup_test(spec, setup, cfg='all')
-
-
 def test_setup_shane_kast_red():
     spec = 'shane_kast_red'
     setup = '600_7500_d55_ret'
@@ -752,4 +745,3 @@ def test_setup_param_block():
 
 
 # TODO: Add other instruments!
-

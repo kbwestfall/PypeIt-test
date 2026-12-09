@@ -7,14 +7,10 @@ import os
 
 from IPython import embed
 
-import pytest
 import glob
 import numpy as np
 
-from pypeit import PypeItError
 from pypeit.images import buildimage
-from pypeit.images import pypeitimage
-from pypeit.calibframe import CalibFrame
 from pypeit.images.mosaic import Mosaic
 from pypeit.tests.tstutils import data_output_path
 from pypeit.spectrographs.util import load_spectrograph
@@ -22,53 +18,9 @@ from pypeit_test import paths
 
 
 # Init a few things
-shane_kast_blue = load_spectrograph('shane_kast_blue')
-frame_par = shane_kast_blue.default_pypeit_par()['calibrations']['biasframe']
 setup = 'A'
 calib_id = '1'
-det = 1
 calib_dir = data_output_path('')
-
-
-@pytest.fixture
-def kast_blue_bias_files():
-    root = paths.root_dir().absolute() / 'RAW_DATA' / 'shane_kast_blue' / '600_4310_d55'
-    kast_blue_files = sorted(list(root.glob('b1?.fits*')))
-    return [str(f) for f in kast_blue_files[5:]]
-
-
-def test_process(kast_blue_bias_files):
-    # Instantiate
-    bias_img = buildimage.buildimage_fromlist(shane_kast_blue, 1, frame_par,
-                                              kast_blue_bias_files)
-    assert isinstance(bias_img, CalibFrame), 'Class hierarchy error, CalibFrame'
-    assert isinstance(bias_img, pypeitimage.PypeItImage), 'Class hierarchy error, PypeItImage'
-    assert isinstance(bias_img, pypeitimage.PypeItCalibrationImage), \
-            'Class hierarchy error, PypeItCalibrationImage'
-    assert isinstance(bias_img, buildimage.BiasImage), 'Class hierarchy error, BiasImage'
-    assert isinstance(bias_img.image, np.ndarray)
-
-    with pytest.raises(PypeItError):
-        # Will not write it because you haven't defined the attributes necessary
-        # to set the output path
-        bias_img.to_file()
-
-
-def test_io(kast_blue_bias_files):
-    bias_img = buildimage.buildimage_fromlist(shane_kast_blue, 1, frame_par,
-                                              kast_blue_bias_files, calib_dir=calib_dir,
-                                              setup=setup, calib_id=calib_id)
-    ofile = Path(bias_img.get_path()).absolute()
-    bias_img.to_file(overwrite=True)
-    assert ofile.exists(), 'Error writing Bias file'
-
-    # Load processed calibration frame
-    _bias_img = buildimage.BiasImage.from_file(str(ofile))
-    assert np.array_equal(bias_img.image, _bias_img.image), 'Image changed'
-    assert np.array_equal(bias_img.ivar, _bias_img.ivar), 'Inverse-variance changed'
-
-    # Clean up
-    ofile.unlink()
 
 
 def test_process_multidet():
@@ -110,5 +62,3 @@ def test_mosaic_io():
 
     # Clean up
     Path(outfile).unlink()
-
-

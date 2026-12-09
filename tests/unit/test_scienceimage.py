@@ -14,17 +14,8 @@ from pypeit import flatfield
 from pypeit_test import paths
 
 
-kast_blue = load_spectrograph('shane_kast_blue')
-kast_par = kast_blue.default_pypeit_par()
 keck_nires = load_spectrograph('keck_nires')
 
-
-@pytest.fixture
-def shane_kast_blue_sci_files():
-    return [os.path.join(paths.raw_data_dir(), 'shane_kast_blue', 
-                         '600_4310_d55',
-                         ifile) for ifile in ['b27.fits.gz', 
-                                              'b28.fits.gz']]
 
 @pytest.fixture
 def nires_sci_files():
@@ -63,6 +54,3 @@ def test_proc_diff(nires_sci_files, nires_bg_files):
     sciImg = sciImg.sub(bgImg)
     # Test
     assert isinstance(sciImg, pypeitimage.PypeItImage)
-
-
-

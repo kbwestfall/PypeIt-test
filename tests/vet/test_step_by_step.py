@@ -111,15 +111,6 @@ def compare_science_frames(raw_file, det, full_science_path, by_steps_science_pa
 
 
 
-def test_shane_kast_blue(redux_out):
-    base_dir = Path(redux_out, 'shane_kast_blue', '600_4310_d55','shane_kast_blue_A')
-
-    full_science_dir = Path(base_dir, "Science")
-    by_steps_science_dir = Path(base_dir, "step_by_step", "Science")
-
-    compare_science_frames("b24", "DET01", full_science_dir, by_steps_science_dir)
-    compare_science_frames("b27", "DET01", full_science_dir, by_steps_science_dir)
-
 def test_keck_deimos(redux_out):
     base_dir = Path(redux_out, 'keck_deimos', '600ZD_tilted')
     

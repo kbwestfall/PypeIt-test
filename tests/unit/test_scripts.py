@@ -2,8 +2,6 @@
 Module to run tests on scripts
 """
 import os
-import shutil
-from pathlib import Path
 
 from IPython import embed
 
@@ -11,52 +9,9 @@ import matplotlib
 from pypeit_test import paths
 matplotlib.use('agg')  # For Travis
 
-from pypeit.scripts import obslog
 from pypeit.scripts import show_arxiv
-from pypeit.scripts import trace_edges
 from pypeit.scripts import view_fits
-from pypeit import edgetrace
 
-from pypeit.pypeitsetup import PypeItSetup
-
-
-def test_trace_add_rm():
-    # Define the output directories (HARDCODED!!)
-    outdir = Path().absolute() / 'shane_kast_blue_A'
-    calibdir = Path().absolute() / 'Calibrations'
-    # Remove them if they already exist
-    if outdir.exists():
-        shutil.rmtree(outdir)
-    if calibdir.exists():
-        shutil.rmtree(calibdir)
-
-    droot = os.path.join(paths.raw_data_dir(), 'shane_kast_blue/600_4310_d55')
-
-    # Run the setup
-    ps = PypeItSetup.from_file_root(droot, 'shane_kast_blue')
-    ps.run(setup_only=True)
-
-    # Add lines to remove and add slits. This removes the one slit that
-    # is found and adds another.
-    ps.user_cfg += ['[calibrations]', '[[slitedges]]', 'rm_slits = 1:1028:170',
-                    'add_slits = 1:1028:30:300', 'add_predict = straight']
-
-    # Use PypeItMetaData to write the complete PypeIt file
-    pypeit_file = ps.fitstbl.write_pypeit(output_path=Path().absolute(), cfg_lines=ps.user_cfg,
-                                          configs=['all'])[0]
-
-    # Run the tracing
-    trace_edges.TraceEdges.main(trace_edges.TraceEdges.parse_args(['-f', pypeit_file]))
-
-    # Define the edges master file (HARDCODED!!)
-    trace_file = calibdir / 'Edges_A_0_DET01.fits.gz'
-
-    # Check that the correct number of traces were found
-    edges = edgetrace.EdgeTraceSet.from_file(trace_file)
-    assert edges.ntrace == 2, 'Did not find the expected number of traces.'
-
-    # Clean up
-    shutil.rmtree(outdir)
 
 
 def test_view_fits_proc():
@@ -79,27 +34,7 @@ def test_view_fits_mosaic():
     view_fits.ViewFits.main(pargs)
 
 
-def test_obslog():
-    # Define the output directories (HARDCODED!!)
-    setupdir = os.path.join(os.getcwd(), 'setup_files')
-    obslogfile = 'shane_kast_blue.obslog'
-    # Remove the directory if it already exists
-    if os.path.isdir(setupdir):
-        shutil.rmtree(setupdir)
-
-    # Perform the setup
-    droot = os.path.join(paths.raw_data_dir(), 'shane_kast_blue/600_4310_d55')
-    obslog.ObsLog.main(obslog.ObsLog.parse_args([
-        'shane_kast_blue', '-r', droot, '-f', obslogfile, '-d', setupdir
-    ]))
-
-    # Clean up
-    shutil.rmtree(setupdir)
-
-
 def test_show_arxiv():
     # Pargs
     pargs = show_arxiv.ShowArxiv.parse_args(['gemini_gmos_r831_ham.fits', '--det', '1', '--test'])
     show_arxiv.ShowArxiv.main(pargs)
-
-

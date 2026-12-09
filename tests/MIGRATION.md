@@ -1,0 +1,77 @@
+# Migration ledger
+
+Where each test from `tests/unit/` and `tests/vet/` went when it moved into the dataset
+directories, `tests/datasets/<instrument>/<setup>/unit/` and `vet/`.  Until the
+migration is finished, the tests still in `tests/unit/` and `tests/vet/` run only under
+the old engine (`--engine old`); the new engine runs only the tests in the dataset
+directories.
+
+Each row is one old test function (or fixture), named as `<file>::<function>` relative
+to `tests/`.  The **New location** is relative to `tests/datasets/`; **split** means the
+old test checked several datasets, and only the named dataset's part moved (the rest
+stays in the old file until its dataset is migrated); **dropped** means it has no new
+location, for the reason given.  Tests written to *scratch* used to write into the
+reduction products, the working directory or PypeIt's `pypeit/tests/files/`; they now
+write to the `dataset` fixture's scratch directory.  New files take the conventional
+topic names listed in `tests/templates/README.rst`, so old files may be merged or
+renamed.
+
+## `shane_kast_blue/600_4310_d55` (Phase 5 pilot)
+
+Abbreviated `kb/` below.
+
+| Old test | New location | Notes |
+|---|---|---|
+| `unit/test_biasframe.py::test_process` | `kb/unit/test_buildimage.py::test_process` | |
+| `unit/test_biasframe.py::test_io` | `kb/unit/test_buildimage.py::test_io` | scratch |
+| `unit/test_calibrations.py::test_it_all` | `kb/unit/test_calibrations.py::test_it_all` | scratch |
+| `unit/test_calibrations.py::test_reuse` | `kb/unit/test_calibrations.py::test_reuse` | scratch |
+| `unit/test_dashboard_model.py::test_dashboard_model_derive` | `kb/unit/test_dashboard_model.py::test_dashboard_model_derive` | scratch; no longer skipped without raw data (it fails) |
+| `unit/test_input_files.py::test_get_pypeitpar` | `kb/unit/test_input_files.py::test_get_pypeitpar` | scratch |
+| `unit/test_load_images.py::test_load_kast` | `kb/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now also checks the image shape |
+| `unit/test_metadata.py::test_rm_rows` | `kb/unit/test_metadata.py::test_rm_rows` | |
+| `unit/test_processimage.py::test_instantiate` | `kb/unit/test_load_images.py::test_instantiate` | split; the `keck_deimos/830G_L_8400` part stays |
+| `unit/test_processimage.py::test_continuum_subtraction` | `kb/unit/test_load_images.py::test_continuum_subtraction` | |
+| `unit/test_pypeitsetup.py::test_init` | `kb/unit/test_setups.py::test_init` | |
+| `unit/test_pypeitsetup.py::test_build_fitstbl` | `kb/unit/test_setups.py::test_build_fitstbl` | |
+| `unit/test_pypeitsetup.py::test_image_type` | `kb/unit/test_setups.py::test_image_type` | |
+| `unit/test_pypeitsetup.py::test_type` | `kb/unit/test_setups.py::test_type` | |
+| `unit/test_pypeitsetup.py::test_run` | `kb/unit/test_setups.py::test_run` | |
+| `unit/test_pypeitsetup.py::test_run_setup` | `kb/unit/test_setups.py::test_run_setup` | |
+| `unit/test_ql.py::test_run_ql` | `kb/unit/test_quicklook.py::test_run_ql` | scratch |
+| `unit/test_runcalibonly.py::test_run_pypeit_calib_only` | `kb/unit/test_calibrations.py::test_run_pypeit_calib_only` | scratch; its loop over three subsets of frames is now three parametrized cases |
+| `unit/test_scienceimage.py::shane_kast_blue_sci_files` | dropped | a fixture no test used |
+| `unit/test_scripts.py::test_trace_add_rm` | `kb/unit/test_scripts.py::test_trace_add_rm` | scratch |
+| `unit/test_scripts.py::test_obslog` | `kb/unit/test_scripts.py::test_obslog` | scratch; now also checks that the log is written |
+| `unit/test_setup_gui.py::test_metadata_model` | `kb/unit/test_setup_gui.py::test_metadata_model` | |
+| `unit/test_setup_gui.py::test_commenting_out_files` | `kb/unit/test_setup_gui.py::test_commenting_out_files` | scratch |
+| `unit/test_setup_gui.py::test_pypeit_file_model` | `kb/unit/test_setup_gui.py::test_pypeit_file_model` | scratch |
+| `unit/test_setup_gui.py::test_pypeit_obslog_model` | `kb/unit/test_setup_gui.py::test_pypeit_obslog_model` | scratch |
+| `unit/test_setups.py::test_setup_shane_kast_blue` | `kb/unit/test_setups.py::test_setup`, `::test_setup_all` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `vet/test_fluxspec.py::test_sensfunc` | `kb/vet/test_fluxing.py::test_sensfunc` | `requires_steps('sensfunc')`; scratch |
+| `vet/test_fluxspec.py::test_flux` | `kb/vet/test_fluxing.py::test_flux` | `requires_steps('flux')` |
+| `vet/test_quicklook.py::test_shane_kast_ql` | `kb/vet/test_quicklook.py::test_ql` | `requires_steps('ql')`; uses `helpers.quicklook.check_ql_products`; its loop over the five QL runs is now five parametrized cases; `quicklook = False` in a QL `.pypeit` file now fails (the old check passed on the string `'False'`) |
+| `vet/test_scripts.py::test_show_1dspec` | `kb/vet/test_scripts.py::test_show_1dspec` | |
+| `vet/test_scripts.py::test_show_2dspec` | `kb/vet/test_scripts.py::test_show_2dspec` | |
+| `vet/test_scripts.py::test_view_fits_list` | `kb/vet/test_scripts.py::test_view_fits_list` | |
+| `vet/test_scripts.py::test_view_fits_proc_fail` | `kb/vet/test_scripts.py::test_view_fits_proc_fail` | |
+| `vet/test_scripts.py::test_chk_flat` | `kb/vet/test_scripts.py::test_chk_flat` | |
+| `vet/test_scripts.py::test_chk_wavecalib` | `kb/vet/test_scripts.py::test_chk_wavecalib` | |
+| `vet/test_scripts.py::test_identify` | `kb/vet/test_scripts.py::test_identify` | scratch |
+| `vet/test_scripts.py::test_compare_sky` | `kb/vet/test_scripts.py::test_compare_sky` | |
+| `vet/test_scripts.py::test_collate_1d` | `kb/vet/test_scripts.py::test_collate_1d` | split; the `keck_deimos/830G_M_8500` part stays.  The full-config-file checks now use this dataset's standard (they used the DEIMOS spectrum); scratch |
+| `vet/test_scripts.py::test_parse_slits` | `kb/vet/test_scripts.py::test_parse_slits` | |
+| `vet/test_scripts.py::test_run_to_calibstep` | `kb/vet/test_scripts.py::test_run_to_calibstep` | scratch, reusing copies of the calibrations |
+| `vet/test_sensfunc.py::sensfunc_io_ir_test`, `::sensfunc_io_uvis_test`, `::sensfunc_io_tester` | `kb/vet/test_sensfunc.py::test_sensfunc_io` | never collected before (the names don't start with `test_`, and the tester lacked an argument); revived as two parametrized cases; scratch |
+| `vet/test_skysub.py::test_skysub` | `kb/vet/test_skysub.py::test_skysub` | scratch, with copies of the calibrations |
+| `vet/test_specutils.py::test_identify_as_spec1d_file` | `kb/vet/test_specutils.py::test_identify_as_spec1d_file` | split; the `gemini_gnirs_echelle/32_SB_SXD` part stays |
+| `vet/test_specutils.py::test_identify_as_onespec_file` | `kb/vet/test_specutils.py::test_identify_as_onespec_file` | split, as above; `requires_steps('coadd1d')` |
+| `vet/test_specutils.py::test_load_spec1d` | `kb/vet/test_specutils.py::test_load_spec1d` | split, as above |
+| `vet/test_specutils.py::test_load_onespec` | `kb/vet/test_specutils.py::test_load_onespec` | split, as above; `requires_steps('coadd1d')` |
+| `vet/test_step_by_step.py::test_shane_kast_blue` | `kb/vet/test_step_by_step.py::test_step_by_step` | `requires_steps('step_by_step')`; uses `helpers.step_by_step.compare_science_frames`; two parametrized cases (b24, b27) |
+| `vet/test_wavetilts.py::test_instantiate_from_master` | `kb/vet/test_wavetilts.py::test_instantiate_from_calib` | |
+| `vet/test_wavetilts.py::test_flexure` | `kb/vet/test_wavetilts.py::test_flexure` | now checks the shape of the result (it had no assertion) |
+| `vet/test_wavetilts.py::test_run` | `kb/vet/test_wavetilts.py::test_run` | |
+
+Not migrated: `vet/test_edgetrace.py::test_chk_kast_slits` is disabled (it is inside a
+string literal) and reads the retired `Cooked` directory; it is left for Phase 6.
