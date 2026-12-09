@@ -1,0 +1,722 @@
+"""
+Tests of the new engine, its steps, and the timings, without PypeIt or raw data.
+
+The engine runs in a synthetic test-suite checkout built in ``tmp_path``.  The PypeIt
+scripts it calls are replaced by stand-ins on the ``PATH`` (:data:`FAKE_SCRIPT`): each
+records its command line, writes the products the real script would, and fails or
+writes nothing when told to by an environment variable.
+"""
+import json
+import os
+from pathlib import Path
+import sys
+import textwrap
+
+import pytest
+
+from pypeit_test import config
+from pypeit_test import engine
+from pypeit_test import runner
+from pypeit_test import steps
+from pypeit_test import timings
+
+FAKE_SCRIPT = '''\
+import json
+import os
+import sys
+from pathlib import Path
+
+name = Path(sys.argv[0]).name
+args = sys.argv[1:]
+with open(os.environ['FAKE_RECORD'], 'a') as f:
+    f.write(json.dumps([name] + args) + '\\n')
+if name in os.environ.get('FAKE_FAIL', '').split(','):
+    sys.exit(1)
+if name in os.environ.get('FAKE_NO_OUTPUT', '').split(','):
+    sys.exit(0)
+
+def touch(path):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('fake')
+
+if name == 'run_pypeit':
+    out = Path(args[args.index('-r') + 1]) if '-r' in args else Path('.')
+    touch(out / 'Calibrations' / 'calib.fits')
+    touch(out / 'Science' / 'spec2d_frame.fits')
+    touch(out / 'Science' / 'spec1d_frame.fits')
+elif name == 'pypeit_setup':
+    instr = args[args.index('-s') + 1]
+    out = Path(args[args.index('--output_path') + 1])
+    for cfg in os.environ.get('FAKE_CONFIGS', 'A').split(','):
+        touch(out / f'{instr}_{cfg}' / f'{instr}_{cfg}.pypeit')
+elif name == 'pypeit_sensfunc':
+    touch('sens_frame.fits')
+elif name == 'pypeit_flux_setup':
+    touch('fake.flux')
+elif name == 'pypeit_ql':
+    touch(Path(args[args.index('--redux_path') + 1]) / 'ql.fits')
+'''
+
+FAKE_SCRIPTS = [
+    'run_pypeit', 'pypeit_setup', 'pypeit_sensfunc', 'pypeit_flux_setup',
+    'pypeit_flux_calib', 'pypeit_ql', 'pypeit_reduce_by_step'
+]
+
+PYPEIT_FILE = '''\
+[rdx]
+    spectrograph = shane_kast_blue
+
+data read
+ path /somewhere/else/
+|  filename |  frametype |
+| f1.fits.gz | science |
+data end
+'''
+
+VET_CONFTEST = '''\
+def pytest_addoption(parser):
+    parser.addoption('--redux_out', default=None)
+'''
+
+
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def _dataset_toml(instrument, setup, body):
+    return f'instrument = "{instrument}"\nsetup = "{setup}"\n\n' + textwrap.dedent(body)
+
+
+@pytest.fixture
+def suite(tmp_path, monkeypatch, fake_test_root):
+    """
+    Build a synthetic test-suite checkout and put the stand-in scripts on the PATH.
+
+    The datasets:
+
+    - ``inst_a/setup1``: reduce, step_by_step, sensfunc, flux and two QL runs, one
+      using the reduction's calibrations;
+    - ``inst_a/setup2`` and ``inst_b/setup1``: reduce only.
+
+    Returns
+    -------
+    dict
+        ``root`` (the checkout), ``record`` (the file the stand-ins append their
+        command lines to) and ``out`` (the output directory to use).
+    """
+    root = tmp_path / 'suite'
+    datasets = root / 'tests' / 'datasets'
+    for name in ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1']:
+        instrument, setup = name.split('/')
+        _write(root / 'RAW_DATA' / instrument / setup / 'f1.fits.gz', 'raw')
+        _write(datasets / instrument / setup / f'{instrument}_{setup}.pypeit', PYPEIT_FILE)
+    body = '''
+        [[reduce]]
+        pypeit_file = "inst_a_setup1.pypeit"
+
+        [[step_by_step]]
+        files = ["f1.fits.gz"]
+        detectors = ["1"]
+
+        [[sensfunc]]
+        std_file = "Science/spec1d_*.fits"
+
+        [[flux]]
+        file = "inst_a_setup1.flux"
+
+        [[ql]]
+        name = "raw"
+        files = ["f1.fits.gz"]
+
+        [[ql]]
+        name = "calib"
+        files = ["f1.fits.gz"]
+        options = { "--setup_calib_dir" = "{calib_dir}", "--det" = 1, "--flag" = true }
+    '''
+    toml = datasets / 'inst_a' / 'setup1' / 'dataset.toml'
+    _write(toml, _dataset_toml('inst_a', 'setup1', body))
+    _write(datasets / 'inst_a' / 'setup1' / 'inst_a_setup1.flux', 'flux file')
+    for name in ['inst_a/setup2', 'inst_b/setup1']:
+        instrument, setup = name.split('/')
+        body = f'[[reduce]]\npypeit_file = "{instrument}_{setup}.pypeit"\n'
+        toml = datasets / instrument / setup / 'dataset.toml'
+        _write(toml, _dataset_toml(instrument, setup, body))
+
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    for name in FAKE_SCRIPTS:
+        script = bin_dir / name
+        script.write_text(f'#!{sys.executable}\n{FAKE_SCRIPT}')
+        script.chmod(0o755)
+    record = tmp_path / 'record.jsonl'
+    monkeypatch.setenv('PATH', f'{bin_dir}{os.pathsep}{os.environ["PATH"]}')
+    monkeypatch.setenv('FAKE_RECORD', str(record))
+    monkeypatch.setenv('PYPEIT_TST', str(root))
+    monkeypatch.delenv('FAKE_FAIL', raising=False)
+    monkeypatch.delenv('FAKE_NO_OUTPUT', raising=False)
+    monkeypatch.delenv('FAKE_CONFIGS', raising=False)
+    return {'root': root, 'record': record, 'out': tmp_path / 'out'}
+
+
+def _run(monkeypatch, *args):
+    """
+    Run ``pypeit_test`` with the given arguments and return its exit status.
+    """
+    monkeypatch.setattr(sys, 'argv', ['pypeit_test'] + [str(a) for a in args])
+    return runner.main()
+
+
+def _recorded(suite):
+    """
+    Return the command lines the stand-in scripts recorded, as lists.
+    """
+    if not suite['record'].is_file():
+        return []
+    return [json.loads(line) for line in suite['record'].read_text().splitlines()]
+
+
+def _state(suite, name):
+    """
+    Return the statuses recorded in a dataset's ``test_state.json``.
+    """
+    data = json.loads((suite['out'] / name / 'test_state.json').read_text())
+    return {label: step['status'] for label, step in data['steps'].items()}
+
+
+def _registered():
+    datasets, errors = config.load_datasets()
+    assert len(errors) == 0, f'the synthetic datasets should load: {errors}'
+    return datasets
+
+
+def _names(selected):
+    return [(d.name, origin) for d, origin in selected]
+
+
+# ---------------------------------------------------------------------------------------
+# Test types and selection
+
+
+def test_expand_test_types():
+    assert engine.expand_test_types(['all']) == list(engine.test_types()), (
+        'all should expand to every test type'
+    )
+    types = engine.expand_test_types(['vet', 'after', 'reduce'])
+    assert types == ['reduce', 'afterburn', 'vet'], (
+        'test types should be returned in the fixed order, with after meaning afterburn'
+    )
+    with pytest.raises(engine.SelectionError, match='Unknown test type'):
+        engine.expand_test_types(['reduction'])
+
+
+def test_select_everything_by_default(suite):
+    selected = engine.select_datasets(_registered())
+    assert _names(selected) == [
+        ('inst_a/setup1', 'registered'), ('inst_a/setup2', 'registered'),
+        ('inst_b/setup1', 'registered')
+    ], 'with no filters, every registered dataset should be selected, sorted by name'
+
+
+@pytest.mark.parametrize('instruments, setups, expected', [
+    (['inst_a'], None, ['inst_a/setup1', 'inst_a/setup2']),
+    (None, ['setup1'], ['inst_a/setup1', 'inst_b/setup1']),
+    (['inst_b'], ['setup1'], ['inst_b/setup1']),
+    (None, ['inst_a/setup2'], ['inst_a/setup2']),
+    (['inst_b'], ['inst_a/setup2'], ['inst_a/setup2', 'inst_b/setup1']),
+])
+def test_selection_rules(suite, instruments, setups, expected):
+    selected = engine.select_datasets(_registered(), instruments=instruments, setups=setups)
+    assert [d.name for d, _ in selected] == expected, (
+        f'-i {instruments} -s {setups} should select {expected}'
+    )
+
+
+@pytest.mark.parametrize('instruments, setups, message', [
+    (['inst_c'], None, 'Unknown instrument "inst_c"'),
+    (None, ['setup9'], 'No dataset of any instrument has setup "setup9"'),
+    (['inst_b'], ['setup2'], 'No dataset of inst_b has setup "setup2"'),
+    (['inst_a', 'inst_b'], ['setup2'], 'Instrument "inst_b" has none of the setups setup2'),
+    (None, ['inst_a/setup9'], 'Unknown dataset "inst_a/setup9"; .* --unregistered'),
+])
+def test_selection_errors(suite, instruments, setups, message):
+    with pytest.raises(engine.SelectionError, match=message):
+        engine.select_datasets(_registered(), instruments=instruments, setups=setups)
+
+
+def test_select_unregistered(suite):
+    raw = suite['root'] / 'RAW_DATA' / 'shane_kast_blue' / 'new_setup'
+    raw.mkdir(parents=True)
+    selected = engine.select_datasets(
+        _registered(), setups=['shane_kast_blue/new_setup'], unregistered=True
+    )
+    assert _names(selected) == [('shane_kast_blue/new_setup', 'unregistered')], (
+        'an existing raw directory should be selected as an unregistered dataset'
+    )
+    dataset = selected[0][0]
+    assert [s.kind for s in dataset.steps] == ['pypeit_setup', 'reduce'], (
+        'the default dataset should run pypeit_setup and reduce'
+    )
+
+    with pytest.raises(engine.SelectionError, match='must be a PypeIt spectrograph name'):
+        engine.select_datasets(_registered(), setups=['inst_a/setup9'], unregistered=True)
+    with pytest.raises(engine.SelectionError, match='no raw directory'):
+        engine.select_datasets(
+            _registered(), setups=['shane_kast_blue/missing'], unregistered=True
+        )
+
+
+def test_select_config(suite, tmp_path):
+    toml = _write(tmp_path / 'trial' / 'inst_c' / 'setup1' / 'dataset.toml',
+                  _dataset_toml('inst_c', 'setup1', ''))
+    selected = engine.select_datasets(_registered(), configs=[toml])
+    assert _names(selected) == [('inst_c/setup1', 'config')], (
+        '--config alone should select only its dataset'
+    )
+
+    registered = _write(tmp_path / 'trial' / 'inst_a' / 'setup1' / 'dataset.toml',
+                        _dataset_toml('inst_a', 'setup1', ''))
+    with pytest.raises(engine.SelectionError, match='is a registered dataset'):
+        engine.select_datasets(_registered(), configs=[registered])
+
+
+# ---------------------------------------------------------------------------------------
+# Plans
+
+
+def _dataset(*cfgs):
+    return config.Dataset(
+        instrument='inst_a', setup='setup1', directory=Path('/nowhere'), raw='inst_a/setup1',
+        tags=[], steps=list(cfgs)
+    )
+
+
+def test_build_steps_labels():
+    dataset = _dataset(
+        config.ReduceStep(pypeit_file='a.pypeit'),
+        config.ReduceStep(pypeit_file='b.pypeit', std=True),
+        config.FluxStep(file='a.flux'), config.FluxStep(file='b.flux'),
+        config.QuickLookStep(files=['f'], name='x'), config.QuickLookStep(files=['f']),
+        config.DatacubeSetupStep(target='Feige 110')
+    )
+    context = steps.Context(dataset=dataset, workdir=Path('/out/a'), redux_out=Path('/out'))
+    labels = [s.label for s in steps.build_steps(context)]
+    assert labels == ['reduce', 'reduce_std', 'flux', 'flux_2', 'ql_x', 'ql',
+                      'datacube_setup_Feige110'], 'each step should get a unique label'
+
+
+def test_order_follows_after():
+    dataset = _dataset(
+        config.ReduceStep(pypeit_file='a.pypeit'),
+        config.SensfuncStep(std_file='x', after=['ql']),
+        config.QuickLookStep(files=['f'])
+    )
+    context = steps.Context(dataset=dataset, workdir=Path('/out/a'), redux_out=Path('/out'))
+    ordered, depends = engine.order_steps(steps.build_steps(context))
+    assert [s.label for s in ordered] == ['reduce', 'ql', 'sensfunc'], (
+        '"after" should move a step after the kinds it names'
+    )
+    assert depends['sensfunc'] == ['reduce', 'ql'], (
+        'sensfunc should depend on the reduction and, by "after", on the QL run'
+    )
+
+
+def test_order_rejects_a_cycle():
+    dataset = _dataset(
+        config.ReduceStep(pypeit_file='a.pypeit', after=['sensfunc']),
+        config.SensfuncStep(std_file='x')
+    )
+    context = steps.Context(dataset=dataset, workdir=Path('/out/a'), redux_out=Path('/out'))
+    with pytest.raises(engine.PlanError, match='cycle'):
+        engine.order_steps(steps.build_steps(context))
+
+
+def _plan(suite, types, kinds=None, no_deps=False):
+    dataset = [d for d in _registered() if d.name == 'inst_a/setup1'][0]
+    return engine.expand_plan(
+        dataset, 'registered', types, suite['out'], kinds=kinds, no_deps=no_deps
+    )
+
+
+def test_plan_by_stage(suite):
+    plan = _plan(suite, ['afterburn'])
+    assert [s.label for s in plan.steps] == ['sensfunc', 'flux'], (
+        'a stage should select its steps only, without adding the reduction'
+    )
+    assert plan.depends == {'sensfunc': [], 'flux': ['sensfunc']}, (
+        'only dependencies within the plan should be kept'
+    )
+    assert not plan.complete, 'the plan should not be marked complete'
+    assert _plan(suite, ['reduce', 'afterburn', 'ql']).complete, (
+        'a plan with every step should be marked complete'
+    )
+
+
+def test_plan_steps_adds_requirements(suite):
+    plan = _plan(suite, ['afterburn'], kinds=['flux'])
+    assert [s.label for s in plan.steps] == ['reduce', 'sensfunc', 'flux'], (
+        '--steps flux should add the steps flux requires, directly or not'
+    )
+    assert plan.requested == ['flux'], 'only flux should be marked as requested'
+
+    plan = _plan(suite, ['afterburn'], kinds=['flux'], no_deps=True)
+    assert [s.label for s in plan.steps] == ['flux'], '--no-deps should run flux alone'
+
+
+def test_build_plans_checks_kinds(suite):
+    datasets = [(d, 'registered') for d in _registered()]
+    with pytest.raises(engine.SelectionError, match='Unknown step kind "fluxing"'):
+        engine.build_plans(datasets, ['afterburn'], suite['out'], kinds=['fluxing'])
+    with pytest.raises(engine.SelectionError, match='which the requested test types'):
+        engine.build_plans(datasets, ['reduce'], suite['out'], kinds=['flux'])
+    with pytest.raises(engine.SelectionError, match='No selected dataset has a step'):
+        engine.build_plans(datasets, ['afterburn'], suite['out'], kinds=['coadd2d'])
+    plans = engine.build_plans(datasets, ['afterburn'], suite['out'])
+    assert [p.dataset.name for p in plans] == ['inst_a/setup1'], (
+        'datasets with nothing to run should be dropped'
+    )
+
+
+def test_plan_json(suite, monkeypatch, capsys):
+    assert _run(monkeypatch, 'plan', '--json', 'reduce', '-s', 'setup1') == 0, (
+        'plan should succeed'
+    )
+    data = json.loads(capsys.readouterr().out)
+    assert [d['name'] for d in data['datasets']] == ['inst_a/setup1', 'inst_b/setup1'], (
+        'plan should list the selected datasets'
+    )
+    assert data['raw_dirs'] == ['inst_a/setup1', 'inst_b/setup1'], (
+        'plan should list the raw directories the datasets need'
+    )
+    assert [s['label'] for s in data['datasets'][0]['steps']] == ['reduce', 'step_by_step'], (
+        'the reduce test type should plan the REDUCE steps'
+    )
+    assert not suite['out'].exists(), 'plan should not create the output directory'
+
+
+def test_plan_rejects_bad_selection(suite, monkeypatch, capsys):
+    assert _run(monkeypatch, 'plan', 'reduce', '-s', 'inst_a/nope') == 1, (
+        'plan should fail for an unknown dataset'
+    )
+    assert 'Unknown dataset' in capsys.readouterr().err, 'the error should be printed'
+
+
+# ---------------------------------------------------------------------------------------
+# Running
+
+
+def test_run_everything(suite, monkeypatch):
+    report = suite['out'] / 'report.txt'
+    csv = suite['out'] / 'perf.csv'
+    status = _run(
+        monkeypatch, 'reduce', 'afterburn', 'ql', '--engine', 'new', '-o', suite['out'],
+        '-r', report, '-c', csv, '-t', '2'
+    )
+    assert status == 0, 'every step should pass'
+    assert _state(suite, 'inst_a/setup1') == {
+        'reduce': 'passed', 'step_by_step': 'passed', 'sensfunc': 'passed',
+        'flux': 'passed', 'ql_raw': 'passed', 'ql_calib': 'passed'
+    }, 'test_state.json should record every step of inst_a/setup1'
+
+    workdir = suite['out'] / 'inst_a' / 'setup1'
+    pypeit_file = (workdir / 'inst_a_setup1.pypeit').read_text()
+    assert f'path {suite["root"]}/RAW_DATA/inst_a/setup1/' in pypeit_file, (
+        'the copied .pypeit file should read the dataset\'s raw directory'
+    )
+    commands = _recorded(suite)
+    ql = [c for c in commands if c[0] == 'pypeit_ql' and '--setup_calib_dir' in c][0]
+    assert ql[ql.index('--setup_calib_dir') + 1] == str(workdir / 'Calibrations'), (
+        '{calib_dir} should be replaced by the reduction\'s calibrations'
+    )
+    assert ql[ql.index('--det') + 1] == '1' and ql[-1] == '--flag', (
+        'options should be passed in order, with true giving a flag'
+    )
+    by_step = [c for c in commands if c[0] == 'pypeit_reduce_by_step']
+    assert [c[3] for c in by_step] == ['process', 'findobj', 'extract'], (
+        'step_by_step should run each reduction step'
+    )
+    assert (workdir / 'logs' / 'reduce.log').is_file(), 'each step should write its log'
+
+    text = report.read_text()
+    assert 'Steps: 8 planned, 8 passed, 0 failed' in text, 'the report should count the steps'
+    assert csv.read_text().startswith('Setup,Test Type'), 'the CSV should be written'
+    updated = timings.load(suite['out'] / 'timings.json')
+    assert sorted(updated) == ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1'], (
+        'the updated timings should record every fully run dataset'
+    )
+    assert 'Datasets not in the authoritative timings' in text, (
+        'the report should include the timings comparison'
+    )
+
+
+def test_failure_skips_dependents(suite, monkeypatch):
+    monkeypatch.setenv('FAKE_FAIL', 'pypeit_sensfunc')
+    status = _run(monkeypatch, 'reduce', 'afterburn', 'ql', '--engine', 'new',
+                  '-o', suite['out'], '-i', 'inst_a')
+    assert status == 1, 'the exit status should count the one failed step'
+    assert _state(suite, 'inst_a/setup1') == {
+        'reduce': 'passed', 'step_by_step': 'passed', 'sensfunc': 'failed',
+        'ql_raw': 'passed', 'ql_calib': 'passed'
+    }, 'flux should be skipped (not recorded), and the independent steps should still run'
+    assert sorted(timings.load(suite['out'] / 'timings.json')) == ['inst_a/setup2'], (
+        'only the dataset that ran fully and passed should be measured'
+    )
+
+
+def test_missing_output_fails_the_step(suite, monkeypatch):
+    monkeypatch.setenv('FAKE_NO_OUTPUT', 'pypeit_sensfunc')
+    report = suite['out'] / 'report.txt'
+    status = _run(monkeypatch, 'reduce', 'afterburn', '--engine', 'new', '-o', suite['out'],
+                  '-s', 'inst_a/setup1', '-r', report)
+    assert status == 1, 'a step that writes no products should fail'
+    assert 'Expected output not found' in report.read_text(), (
+        'the report should name the missing product'
+    )
+
+
+def test_missing_raw_data_stops_the_dataset(suite, monkeypatch):
+    (suite['root'] / 'RAW_DATA' / 'inst_a' / 'setup2' / 'f1.fits.gz').unlink()
+    (suite['root'] / 'RAW_DATA' / 'inst_a' / 'setup2').rmdir()
+    status = _run(monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-i', 'inst_a')
+    assert status == 1, 'a dataset with no raw data should count as one failure'
+    assert not (suite['out'] / 'inst_a' / 'setup2' / 'test_state.json').exists(), (
+        'none of its steps should run'
+    )
+    assert _state(suite, 'inst_a/setup1')['reduce'] == 'passed', (
+        'the other datasets should still run'
+    )
+
+
+def test_reuse(suite, monkeypatch):
+    args = ['--engine', 'new', '-o', suite['out'], '-s', 'inst_a/setup1']
+    assert _run(monkeypatch, 'reduce', 'afterburn', *args) == 0, 'the first run should pass'
+    suite['record'].unlink()
+
+    assert _run(monkeypatch, 'afterburn', '--steps', 'flux', '--reuse', *args) == 0, (
+        'the reuse run should pass'
+    )
+    assert [c[0] for c in _recorded(suite)] == ['pypeit_flux_calib'], (
+        'only the requested step should run; reduce and sensfunc should be reused'
+    )
+    suite['record'].unlink()
+
+    template = suite['root'] / 'tests' / 'datasets' / 'inst_a' / 'setup1' / 'inst_a_setup1.pypeit'
+    template.write_text(template.read_text() + '# changed\n')
+    assert _run(monkeypatch, 'afterburn', '--steps', 'flux', '--reuse', *args) == 0, (
+        'the run after the change should pass'
+    )
+    expected = ['run_pypeit', 'pypeit_sensfunc', 'pypeit_flux_calib']
+    assert [c[0] for c in _recorded(suite)] == expected, (
+        'a changed input should rerun its step and every step after it'
+    )
+
+
+def test_no_deps(suite, monkeypatch):
+    status = _run(monkeypatch, 'afterburn', '--engine', 'new', '-o', suite['out'],
+                  '-s', 'inst_a/setup1', '--steps', 'flux', '--no-deps')
+    assert status == 0, 'flux should run on its own'
+    assert [c[0] for c in _recorded(suite)] == ['pypeit_flux_calib'], (
+        '--no-deps should run only the named step'
+    )
+
+
+def test_dataset_pytest_stages(suite, monkeypatch):
+    dataset_dir = suite['root'] / 'tests' / 'datasets' / 'inst_a' / 'setup2'
+    _write(dataset_dir / 'unit' / 'test_raw.py', 'def test_ok():\n    assert True\n')
+    _write(dataset_dir / 'vet' / 'conftest.py', VET_CONFTEST)
+    _write(dataset_dir / 'vet' / 'test_products.py',
+           'def test_ok():\n    assert True\n\ndef test_bad():\n    assert False\n')
+    report = suite['out'] / 'report.txt'
+    status = _run(monkeypatch, 'unit', 'reduce', 'vet', '--engine', 'new', '-o', suite['out'],
+                  '-s', 'inst_a/setup2', '-r', report)
+    assert status == 1, 'the one failed vet test should count as one failure'
+    state = json.loads((suite['out'] / 'inst_a' / 'setup2' / 'test_state.json').read_text())
+    assert state['pytest']['unit']['tests'] == 1 and state['pytest']['unit']['failures'] == 0, (
+        'the unit result should be read from the JUnit file'
+    )
+    failed = state['pytest']['vet']['failed']
+    assert len(failed) == 1 and failed[0].endswith('test_products::test_bad'), (
+        'the failed vet test should be named'
+    )
+    assert f'FAILED {failed[0]}' in report.read_text(), 'the report should list the failed test'
+
+
+def test_unregistered(suite, monkeypatch):
+    (suite['root'] / 'RAW_DATA' / 'shane_kast_blue' / 'new_setup').mkdir(parents=True)
+    args = ['--engine', 'new', '-o', suite['out'], '-s', 'shane_kast_blue/new_setup',
+            '--unregistered']
+    assert _run(monkeypatch, 'reduce', 'afterburn', *args) == 0, (
+        'the unregistered dataset should be set up and reduced'
+    )
+    expected = {'pypeit_setup': 'passed', 'reduce': 'passed'}
+    assert _state(suite, 'shane_kast_blue/new_setup') == expected, (
+        'the default dataset should run pypeit_setup and reduce'
+    )
+    assert timings.load(suite['out'] / 'timings.json') == {}, (
+        'an unregistered dataset should not be measured'
+    )
+
+    monkeypatch.setenv('FAKE_CONFIGS', 'A,B')
+    report = suite['out'] / 'report.txt'
+    assert _run(monkeypatch, 'reduce', *args, '-r', report) == 1, (
+        'more than one configuration should fail pypeit_setup'
+    )
+    assert 'an unregistered dataset must have exactly one' in report.read_text(), (
+        'the report should say why'
+    )
+
+
+@pytest.mark.parametrize('args, message', [
+    (['reduce', '--steps', 'reduce'], '--steps requires --engine new'),
+    (['reduce', '--engine', 'new', '-p'], '--prep_only is not supported by the new engine'),
+])
+def test_engine_options(suite, monkeypatch, capsys, args, message):
+    assert _run(monkeypatch, *args) == 1, 'the wrong options for the engine should fail'
+    assert message in capsys.readouterr().err, 'the error should name the option'
+
+
+# ---------------------------------------------------------------------------------------
+# Steps
+
+
+def test_write_pypeit_file(tmp_path):
+    template = _write(tmp_path / 'a.pypeit', PYPEIT_FILE)
+    out = tmp_path / 'out' / 'a.pypeit'
+    steps.write_pypeit_file(template, Path('/raw/inst/setup'), out)
+    assert ' path /raw/inst/setup/\n' in out.read_text(), (
+        'the data block\'s path should point to the raw directory'
+    )
+    restored = out.read_text().replace(' path /raw/inst/setup/\n', ' path /somewhere/else/\n')
+    assert restored == PYPEIT_FILE, 'nothing else should change'
+
+
+def test_merge_coadd1d_file(tmp_path):
+    coadd = _write(tmp_path / 'a.coadd1d', textwrap.dedent('''\
+        [coadd1d]
+        coaddfile = coadd.fits
+
+        coadd1d read
+         filename | obj_id
+         Science/spec1d_a.fits | SPAT0100-SLIT0100-DET01
+         Science/spec1d_a.fits | SPAT0300-SLIT0300-DET01
+         Science/spec1d_a.fits | SPAT0200-SLIT0200-DET01
+        coadd1d end
+    '''))
+    _write(tmp_path / 'Science' / 'spec1d_a.txt', textwrap.dedent('''\
+        | name                    |
+        | SPAT0101-SLIT0100-DET01 |
+        | SPAT0200-SLIT0200-DET01 |
+        | SPAT0310-SLIT0300-DET01 |
+    '''))
+    out = tmp_path / 'merged.coadd1d'
+    notes = steps.merge_coadd1d_file(coadd, tmp_path, out)
+    text = out.read_text()
+    assert 'SPAT0101-SLIT0100-DET01' in text, 'an object 1 pixel away should be corrected'
+    assert 'SPAT0200-SLIT0200-DET01' in text, 'a listed object should be kept'
+    assert 'SPAT0300-SLIT0300-DET01' in text and len(notes) == 1, (
+        'an object more than 2 pixels away should be kept, with a note'
+    )
+
+
+def test_find_files(tmp_path):
+    _write(tmp_path / 'a[1]' / 'Science' / 'spec2d_x.fits', 'x')
+    directory = tmp_path / 'a[1]'
+    assert len(steps.find_files(directory, 'Science/spec2d_*.fits')) == 1, (
+        'wildcard characters in the directory should be taken literally'
+    )
+    assert len(steps.find_files(directory, '**/*')) == 1, '** should match files at any depth'
+    assert steps.find_files(directory, 'Science') == [], (
+        'a directory should not count as an output file'
+    )
+
+
+def test_read_junit(tmp_path):
+    junit = _write(tmp_path / 'r.xml', textwrap.dedent('''\
+        <?xml version="1.0" encoding="utf-8"?>
+        <testsuites><testsuite name="pytest" errors="1" failures="1" skipped="1" tests="4">
+        <testcase classname="m" name="ok"/>
+        <testcase classname="m" name="bad"><failure message="x"/></testcase>
+        <testcase classname="m" name="err"><error message="x"/></testcase>
+        <testcase classname="m" name="skip"><skipped message="x"/></testcase>
+        </testsuite></testsuites>
+    '''))
+    counts = engine.read_junit(junit)
+    assert counts == {'tests': 4, 'failures': 1, 'errors': 1, 'skipped': 1,
+                      'failed': ['m::bad', 'm::err']}, 'the counts and failed ids should be read'
+    result = engine.PytestResult(name='x', returncode=1, **counts)
+    assert result.num_failed == 2, 'failures and errors should both count'
+    assert engine.PytestResult(name='x', returncode=5).num_failed == 1, (
+        'a pytest run that collects nothing should count as one failure'
+    )
+
+
+# ---------------------------------------------------------------------------------------
+# Timings
+
+
+def test_timings_compare():
+    reference = {
+        'a/1': {'duration': 1000., 'disk': 1000000}, 'b/1': {'duration': 100., 'disk': 1000},
+        'c/1': {'duration': 10., 'disk': 10}
+    }
+    updated = {
+        'a/1': {'duration': 1500., 'disk': 1100000}, 'b/1': {'duration': 190., 'disk': 1000},
+        'd/1': {'duration': 1., 'disk': 1}
+    }
+    comparison = timings.compare(reference, updated)
+    assert comparison.changed == [('a/1', 'duration', 1000., 1500.)], (
+        'only changes above both the relative and absolute thresholds should count'
+    )
+    assert comparison.added == ['d/1'] and comparison.removed == ['c/1'], (
+        'added and removed datasets should be reported'
+    )
+    lines = timings.format_comparison(comparison)
+    assert '    a/1 duration: 16.7 min -> 25.0 min (+50%)' in lines, (
+        'a change should be described with its size'
+    )
+    assert timings.compare(reference, reference).is_empty(), (
+        'identical timings should have no differences'
+    )
+
+
+def test_timings_update_and_order():
+    reference = {'a/1': {'duration': 10., 'disk': 1}, 'b/1': {'duration': 30., 'disk': 1},
+                 'gone/1': {'duration': 5., 'disk': 1}}
+    updated = timings.update(reference, {'a/1': {'duration': 50., 'disk': 2}},
+                             ['a/1', 'b/1', 'new/1'])
+    assert updated == {'a/1': {'duration': 50., 'disk': 2}, 'b/1': {'duration': 30., 'disk': 1}}, (
+        'measured datasets should replace the reference values, and unregistered ones go'
+    )
+    assert timings.order(['new/1', 'a/1', 'b/1'], reference) == ['b/1', 'a/1', 'new/1'], (
+        'the slowest datasets should come first, and unknown ones last'
+    )
+
+
+def test_timings_command(tmp_path, capsys):
+    reference = tmp_path / 'ref.json'
+    updated = tmp_path / 'new.json'
+    timings.write(reference, {'a/1': {'duration': 1000., 'disk': 1}}, 'reference')
+    timings.write(updated, {'a/1': {'duration': 1000., 'disk': 1}}, 'updated')
+    assert timings.main([str(updated), '--reference', str(reference)]) == 0, (
+        'the comparison should succeed'
+    )
+    assert 'No significant differences' in capsys.readouterr().out, (
+        'identical timings should be reported as such'
+    )
+    assert timings.main([str(tmp_path / 'missing.json')]) == 1, (
+        'a missing timings file should fail'
+    )
+
+
+def test_authoritative_timings_are_well_formed():
+    root = Path(__file__).resolve().parents[3]
+    reference = timings.load(root / 'timings.json')
+    assert len(reference) > 0, 'the authoritative timings.json should not be empty'
+    for name, values in reference.items():
+        assert len(name.split('/')) == 2, f'{name} should be an instrument/setup name'
+        assert sorted(values) == ['disk', 'duration'], f'{name} should have duration and disk'
+        assert values['duration'] >= 0 and values['disk'] >= 0, (
+            f'{name} should have non-negative values'
+        )

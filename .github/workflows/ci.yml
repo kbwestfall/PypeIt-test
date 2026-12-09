@@ -54,5 +54,8 @@ jobs:
       - name: Check that the dataset.toml files agree with the registry
         run: python -m pypeit_test.convert --check
 
+      - name: Check that every dataset expands into a plan
+        run: pypeit_test plan --json all > /dev/null
+
       - name: Collect (import) the PypeIt tests
         run: python -m pytest tests --collect-only -q -p no:cacheprovider
