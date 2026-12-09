@@ -6,6 +6,8 @@
 *.fits.gz
 *.png
 *.json
+# ... except the authoritative dataset timings
+!/timings.json
 *.yaml
 *.obslog
 *.log
