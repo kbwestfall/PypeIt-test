@@ -29,7 +29,9 @@ log.init(level=log.convert_verbosity_to_logging_level(0))
 from .registry import TestPhase, all_tests, all_setups, _raw_data_dirs
 from .pypeit_tests import get_unique_file, _COVERAGE_ARGS
 from . import config
+from . import engine
 from . import paths
+from . import timings
 
 test_run_queue = PriorityQueue()
 """:obj:`queue.Queue`: FIFO queue for test setups to be run."""
@@ -730,7 +732,11 @@ def parser(options=None):
                         help='Which test types to run. Options are:  '
                              'pypeit_tests, unit, reduce, afterburn, ql, vet, or all. Use list to show all supported instruments and setups.  '
                              'Use validate to check every dataset.toml and the input files '
-                             'it names, without running anything or needing raw data.')
+                             'it names, without running anything or needing raw data.  '
+                             'Use plan, followed by test types, to show what the new engine '
+                             'would run, without running it.  Use timings to compare a '
+                             'run\'s measured timings with the authoritative ones (see '
+                             'pypeit_test timings -h).')
     parser.add_argument('-o', '--outputdir', type=str, default='REDUX_OUT',
                         help='Output folder.')
     parser.add_argument('-i', '--instruments', type=str, nargs='+', 
@@ -759,7 +765,72 @@ def parser(options=None):
                         help='Write performance numbers to a CSV file.')
     parser.add_argument('-w', '--show_warnings', default=False, action='store_true',
                         help='Show warnings when running unit tests and vet tests.')
-    return parser.parse_args() if options is None else parser.parse_args(options)
+    parser.add_argument(
+        '--engine', type=str, default='old', choices=['old', 'new'],
+        help='The engine that runs the tests.  The new one runs each dataset as an '
+             'independent job, and accepts the options below.'
+    )
+    parser.add_argument(
+        '--steps', type=str, default=None,
+        help='New engine only: run only these step kinds (comma-separated, e.g. '
+             'sensfunc,flux), plus the steps they require.'
+    )
+    parser.add_argument(
+        '--reuse', default=False, action='store_true',
+        help='New engine only: skip a required step whose previous success, recorded in '
+             'the dataset\'s test_state.json, used the same PypeIt version and inputs.'
+    )
+    parser.add_argument(
+        '--no-deps', dest='no_deps', default=False, action='store_true',
+        help='New engine only: run exactly the --steps kinds, on whatever products exist.'
+    )
+    parser.add_argument(
+        '--unregistered', default=False, action='store_true',
+        help='New engine only: let -s instr/setup name a raw directory that has no '
+             'dataset.toml; it is set up with pypeit_setup and reduced.'
+    )
+    parser.add_argument(
+        '--config', type=str, nargs='+', default=None,
+        help='New engine only: also run the datasets defined by these dataset.toml files, '
+             'kept outside tests/datasets.'
+    )
+    parser.add_argument(
+        '--json', default=False, action='store_true',
+        help='With plan: print the plan as JSON.'
+    )
+    # Intermixed, so that options may come between the test types, e.g. plan --json all
+    return parser.parse_intermixed_args(options)
+
+
+def check_engine_options(pargs):
+    """
+    Check that the options given suit the chosen engine.
+
+    Parameters
+    ----------
+    pargs : argparse.Namespace
+        The parsed command line.
+
+    Returns
+    -------
+    list of str
+        One message per option that the chosen engine doesn't accept.
+    """
+    errors = []
+    if pargs.engine == 'old' and 'plan' not in pargs.tests:
+        new_only = {
+            '--steps': pargs.steps is not None, '--reuse': pargs.reuse,
+            '--no-deps': pargs.no_deps, '--unregistered': pargs.unregistered,
+            '--config': pargs.config is not None
+        }
+        errors += [f'{name} requires --engine new' for name, given in new_only.items() if given]
+    else:
+        dropped = {'--prep_only': pargs.prep_only, '--debug': pargs.debug}
+        errors += [
+            f'{name} is not supported by the new engine (use --steps or -i instead)'
+            for name, given in dropped.items() if given
+        ]
+    return errors
 
 def show_setup_list():
     """Show a list of all instruments and the setups they support."""
@@ -852,13 +923,13 @@ def thread_target(test_report):
 
 def main():
 
-    # Check for the pypeit executable
-    if shutil.which("run_pypeit") is None:
-        raise RuntimeError("You need to install run_pypeit in your PATH")
-
     # Check for the environment variable that locates the test suite (raises an error if it is
     # not set)
     paths.root_dir()
+
+    # pypeit_test timings has its own options
+    if len(sys.argv) > 1 and sys.argv[1] == 'timings':
+        return timings.main(sys.argv[2:])
 
     # ---------------------------------------------------------------------------
     # Parse command line arguments
@@ -871,6 +942,21 @@ def main():
 
     if 'validate' in pargs.tests:
         return run_validation(verbose=pargs.verbose)
+
+    errors = check_engine_options(pargs)
+    if len(errors) > 0:
+        print('\n'.join(f'ERROR: {e}' for e in errors), file=sys.stderr)
+        return 1
+
+    if 'plan' in pargs.tests:
+        return engine.plan_command(pargs)
+
+    if pargs.engine == 'new':
+        return engine.run(pargs)
+
+    # Check for the pypeit executable
+    if shutil.which("run_pypeit") is None:
+        raise RuntimeError("You need to install run_pypeit in your PATH")
 
     if pargs.threads <=0:
         raise ValueError("Number of threads must be >= 1")

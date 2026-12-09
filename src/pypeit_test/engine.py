@@ -1,0 +1,1546 @@
+"""
+The new engine: runs each selected dataset's testing path as an independent job.
+
+A run (:func:`run`) goes through these stages:
+
+1. **Select** the datasets, by the strict ``-i``/``-s`` rules
+   (:func:`select_datasets`), including unregistered ones if asked.
+2. **Expand** each into a :class:`TestPlan`: its steps for the requested test types,
+   in dependency order (:func:`expand_plan`).
+3. Run the global pytest stages that precede the datasets: PypeIt's own tests
+   (``pypeit_tests``) and the not-yet-migrated ``tests/unit``.
+4. **Schedule** each plan as one job on a pool of ``-t`` workers, slowest first
+   (:mod:`pypeit_test.timings`).  A job runs the dataset's ``unit/`` tests, its steps,
+   and its ``vet/`` tests.  A step whose required steps did not succeed is skipped.
+   Each step's result is recorded in ``<workdir>/test_state.json``.
+5. Run the not-yet-migrated ``tests/vet``.
+6. **Report**: the text report, the performance CSV, the updated ``timings.json`` and
+   its comparison with the authoritative copy, and the coverage report.  The exit
+   status counts the failed steps and the failed pytest tests.
+
+pytest results are read from JUnit XML files rather than from pytest's console
+output.  The engine logs through PypeIt's logger, to the console and to
+``<outputdir>/pypeit_test.log``.
+"""
+import concurrent.futures
+import dataclasses
+import datetime
+from importlib import resources
+import json
+import logging
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import threading
+import traceback
+import xml.etree.ElementTree as ElementTree
+
+import pypeit
+from pypeit import log
+from pypeit.spectrographs.util import spectrograph_classes
+
+from . import config
+from . import paths
+from . import steps
+from . import timings
+
+
+class SelectionError(Exception):
+    """
+    Raised when the ``-i``/``-s``/``--steps`` selection is invalid or matches nothing.
+    """
+
+
+class PlanError(Exception):
+    """
+    Raised when a dataset's steps can't be put in an order that satisfies their
+    dependencies.
+    """
+
+
+def test_types():
+    """
+    Return the test types that can be requested, and the stages each one runs.
+
+    Returns
+    -------
+    dict
+        Maps each test type to its stages.  ``all`` runs every type.
+    """
+    return {
+        'pypeit_tests': [], 'unit': ['UNIT'], 'reduce': ['PREP', 'REDUCE'],
+        'afterburn': ['AFTERBURN'], 'ql': ['QL'], 'vet': ['VET']
+    }
+
+
+def expand_test_types(requested):
+    """
+    Expand and check the requested test types.
+
+    Parameters
+    ----------
+    requested : list of str
+        The test types; ``all`` stands for every type, and ``after`` is accepted for
+        ``afterburn``.
+
+    Returns
+    -------
+    list of str
+        The test types, in the order of :func:`test_types`.
+
+    Raises
+    ------
+    SelectionError
+        Raised for an unknown test type, or if none is given.
+    """
+    known = test_types()
+    names = set()
+    for name in requested:
+        name = 'afterburn' if name == 'after' else name
+        if name == 'all':
+            names.update(known)
+        elif name in known:
+            names.add(name)
+        else:
+            raise SelectionError(
+                f'Unknown test type "{name}"; choose from {", ".join(known)} or all'
+            )
+    if len(names) == 0:
+        raise SelectionError('No test type requested')
+    return [name for name in known if name in names]
+
+
+def default_dataset(instrument, setup):
+    """
+    Build the default dataset of an unregistered raw directory.
+
+    The dataset runs ``pypeit_setup`` on ``RAW_DATA/<instrument>/<setup>`` and reduces
+    the result.
+
+    Parameters
+    ----------
+    instrument : str
+        The instrument; it must be a PypeIt spectrograph name.
+    setup : str
+        The setup, a subdirectory of ``RAW_DATA/<instrument>``.
+
+    Returns
+    -------
+    pypeit_test.config.Dataset
+        The dataset; it has no directory.
+
+    Raises
+    ------
+    SelectionError
+        Raised if the instrument isn't a spectrograph or the raw directory doesn't
+        exist.
+    """
+    if instrument not in spectrograph_classes():
+        raise SelectionError(
+            f'{instrument}/{setup}: an unregistered dataset\'s instrument must be a PypeIt '
+            f'spectrograph name; for another raw directory, use --config with "raw"'
+        )
+    raw = f'{instrument}/{setup}'
+    if not (paths.raw_data_dir() / raw).is_dir():
+        raise SelectionError(
+            f'{instrument}/{setup}: no raw directory {paths.raw_data_dir() / raw}'
+        )
+    return config.Dataset(
+        instrument=instrument, setup=setup, directory=None, raw=raw, tags=[],
+        steps=[config.PypeItSetupStep(), config.ReduceStep()]
+    )
+
+
+def select_datasets(
+    registered, instruments=None, setups=None, unregistered=False, configs=None
+):
+    """
+    Select the datasets to run.
+
+    The rules:
+
+    - With no ``instruments``, ``setups`` or ``configs``, every registered dataset is
+      selected.
+    - Each instrument selects all of its datasets, unless bare setup names are also
+      given: then it restricts them.
+    - A setup given as ``instrument/setup`` selects that dataset.  If it isn't
+      registered, that is an error, unless ``unregistered`` is set and the raw
+      directory exists; then the default dataset of :func:`default_dataset` is used.
+    - A bare setup name selects the datasets of that name, among the given
+      instruments or across all of them.
+    - Each config file selects the dataset it defines, which must not be registered.
+    - An unknown instrument, or an instrument or bare setup that matches nothing, is
+      an error.
+
+    Parameters
+    ----------
+    registered : list of pypeit_test.config.Dataset
+        The registered datasets.
+    instruments : list of str, optional
+        The ``-i`` instruments.
+    setups : list of str, optional
+        The ``-s`` setups, bare or ``instrument/setup``.
+    unregistered : bool, optional
+        Allow ``instrument/setup`` to name an unregistered raw directory.
+    configs : list of str or pathlib.Path, optional
+        ``dataset.toml`` files outside ``tests/datasets``.
+
+    Returns
+    -------
+    list of tuple
+        ``(dataset, origin)`` for each selected dataset, sorted by name; ``origin`` is
+        ``registered``, ``config`` or ``unregistered``.
+
+    Raises
+    ------
+    SelectionError
+        Raised if the selection is invalid or matches nothing.
+    """
+    instruments = [] if instruments is None else list(instruments)
+    setups = [] if setups is None else list(setups)
+    configs = [] if configs is None else list(configs)
+    by_name = {d.name: d for d in registered}
+    known_instruments = sorted({d.instrument for d in registered})
+
+    errors = []
+    for instrument in instruments:
+        if instrument not in known_instruments:
+            errors.append(f'Unknown instrument "{instrument}"')
+    qualified = [s for s in setups if '/' in s]
+    bare = [s for s in setups if '/' not in s]
+
+    selected = {}
+    if len(instruments) + len(setups) + len(configs) == 0:
+        selected = {d.name: (d, 'registered') for d in registered}
+
+    pool = [d for d in registered if len(instruments) == 0 or d.instrument in instruments]
+    for name in bare:
+        matches = [d for d in pool if d.setup == name]
+        if len(matches) == 0:
+            where = 'any instrument' if len(instruments) == 0 else ', '.join(instruments)
+            errors.append(f'No dataset of {where} has setup "{name}"')
+        selected.update({d.name: (d, 'registered') for d in matches})
+    for instrument in instruments:
+        if instrument not in known_instruments:
+            continue
+        datasets = [d for d in registered if d.instrument == instrument]
+        if len(bare) == 0:
+            selected.update({d.name: (d, 'registered') for d in datasets})
+        elif not any(d.setup in bare for d in datasets):
+            errors.append(f'Instrument "{instrument}" has none of the setups {", ".join(bare)}')
+
+    for name in qualified:
+        if name in by_name:
+            selected[name] = (by_name[name], 'registered')
+        elif unregistered:
+            instrument, _, setup = name.partition('/')
+            try:
+                selected[name] = (default_dataset(instrument, setup), 'unregistered')
+            except SelectionError as e:
+                errors.append(str(e))
+        else:
+            errors.append(
+                f'Unknown dataset "{name}"; to run a raw directory that has no '
+                'dataset.toml, add --unregistered'
+            )
+
+    for path in configs:
+        try:
+            dataset = config.load_dataset(path)
+        except config.ConfigError as e:
+            errors += e.errors
+            continue
+        if dataset.name in by_name:
+            errors.append(f'{path}: {dataset.name} is a registered dataset')
+            continue
+        selected[dataset.name] = (dataset, 'config')
+
+    if len(errors) > 0:
+        raise SelectionError('\n'.join(errors))
+    return [selected[name] for name in sorted(selected)]
+
+
+def order_steps(all_steps):
+    """
+    Order a dataset's steps so each runs after the steps it requires.
+
+    Parameters
+    ----------
+    all_steps : list of pypeit_test.steps.Step
+        The steps, in the fixed order of their kinds.
+
+    Returns
+    -------
+    ordered : list of pypeit_test.steps.Step
+        The steps in dependency order; among the steps that are free to run, the
+        earliest in the fixed order comes first, so the fixed order is kept wherever
+        the dependencies allow.
+    depends : dict
+        Maps each step's label to the labels of the steps it requires directly.
+
+    Raises
+    ------
+    PlanError
+        Raised if the dependencies form a cycle.
+    """
+    depends = {
+        s.label: [t.label for t in all_steps if t is not s and t.kind in s.requires()]
+        for s in all_steps
+    }
+    ordered = []
+    remaining = list(all_steps)
+    while len(remaining) > 0:
+        done = {s.label for s in ordered}
+        ready = [s for s in remaining if all(d in done for d in depends[s.label])]
+        if len(ready) == 0:
+            labels = ', '.join(s.label for s in remaining)
+            raise PlanError(f'The steps {labels} require each other in a cycle')
+        ordered.append(ready[0])
+        remaining.remove(ready[0])
+    return ordered, depends
+
+
+@dataclasses.dataclass
+class TestPlan:
+    """
+    The testing path of one dataset in one run.
+
+    Parameters
+    ----------
+    context : pypeit_test.steps.Context
+        The dataset and run.
+    origin : str
+        ``registered``, ``config`` or ``unregistered``.
+    steps : list of pypeit_test.steps.Step
+        The steps to run, in order.
+    requested : list of str
+        The labels of the steps requested directly; the others were added because
+        requested steps require them, and are the ones ``--reuse`` may skip.
+    depends : dict
+        Maps each step's label to the labels of the planned steps it requires.
+    unit_dir, vet_dir : pathlib.Path, optional
+        The dataset's ``unit/`` and ``vet/`` tests, if requested and present.
+    notes : list of str
+        Remarks for the report, e.g. stages skipped for an unregistered dataset.
+    complete : bool
+        The plan runs every step the dataset has.
+    """
+    context: steps.Context
+    origin: str
+    steps: list
+    requested: list
+    depends: dict
+    unit_dir: Path | None = None
+    vet_dir: Path | None = None
+    notes: list = dataclasses.field(default_factory=list)
+    complete: bool = False
+
+    @property
+    def dataset(self):
+        """
+        The dataset.
+        """
+        return self.context.dataset
+
+    @property
+    def name(self):
+        """
+        The dataset's name, followed by ``(unregistered)`` if it isn't registered.
+        """
+        return self.dataset.name + ('' if self.origin == 'registered' else ' (unregistered)')
+
+    def is_empty(self):
+        """
+        Return True if the plan runs nothing.
+        """
+        return len(self.steps) == 0 and self.unit_dir is None and self.vet_dir is None
+
+    def needs_raw(self):
+        """
+        Return True if the plan reads the dataset's raw data.
+        """
+        return self.unit_dir is not None or any(s.reads_raw for s in self.steps)
+
+    def to_dict(self):
+        """
+        Describe the plan, for ``pypeit_test plan --json``.
+
+        Returns
+        -------
+        dict
+            The plan.
+        """
+        return {
+            'name': self.dataset.name, 'origin': self.origin, 'raw': self.dataset.raw,
+            'needs_raw': self.needs_raw(), 'workdir': str(self.context.workdir),
+            'steps': [
+                {
+                    'label': s.label, 'kind': s.kind, 'stage': s.stage,
+                    'description': s.description(), 'requires': self.depends[s.label],
+                    'requested': s.label in self.requested
+                }
+                for s in self.steps
+            ],
+            'unit': None if self.unit_dir is None else str(self.unit_dir),
+            'vet': None if self.vet_dir is None else str(self.vet_dir),
+            'notes': self.notes
+        }
+
+
+def expand_plan(
+    dataset, origin, types, outputdir, kinds=None, no_deps=False, coverage=False,
+    ignore_calibs=False
+):
+    """
+    Expand a dataset into its plan for the requested test types.
+
+    Without ``kinds``, the plan holds the dataset's steps in the stages of the test
+    types; a required step that isn't in those stages is assumed to have run before,
+    as in the old engine.  With ``kinds``, it holds the steps of those kinds and,
+    unless ``no_deps``, every step they require, directly or not.
+
+    Parameters
+    ----------
+    dataset : pypeit_test.config.Dataset
+        The dataset.
+    origin : str
+        ``registered``, ``config`` or ``unregistered``.
+    types : list of str
+        The test types, from :func:`expand_test_types`.
+    outputdir : pathlib.Path
+        The run's output directory.
+    kinds : list of str, optional
+        The ``--steps`` kinds.
+    no_deps : bool, optional
+        Don't add the steps the selected ones require.
+    coverage : bool, optional
+        Run the PypeIt scripts under ``coverage``.
+    ignore_calibs : bool, optional
+        Reduce without reusing existing calibrations.
+
+    Returns
+    -------
+    TestPlan
+        The plan.
+
+    Raises
+    ------
+    PlanError
+        Raised if the dataset's step dependencies form a cycle.
+    """
+    context = steps.Context(
+        dataset=dataset, workdir=outputdir / dataset.instrument / dataset.setup,
+        redux_out=outputdir, default_unregistered=(origin == 'unregistered'),
+        coverage=coverage, ignore_calibs=ignore_calibs
+    )
+    ordered, depends = order_steps(steps.build_steps(context))
+    stages = {stage for name in types for stage in test_types()[name]}
+    notes = []
+    if origin == 'unregistered':
+        dropped = sorted(stages - {'PREP', 'REDUCE'})
+        if len(dropped) > 0:
+            notes.append(
+                f'Stages {", ".join(dropped)} are skipped: an unregistered dataset is only '
+                'set up and reduced'
+            )
+        stages &= {'PREP', 'REDUCE'}
+
+    if kinds is None:
+        requested = [s.label for s in ordered if s.stage in stages]
+        selected = set(requested)
+    else:
+        requested = [s.label for s in ordered if s.kind in kinds]
+        selected = set(requested)
+        frontier = list(requested)
+        while len(frontier) > 0 and not no_deps:
+            label = frontier.pop()
+            for dep in depends[label]:
+                if dep not in selected:
+                    selected.add(dep)
+                    frontier.append(dep)
+    planned = [s for s in ordered if s.label in selected]
+    directory = dataset.directory
+    unit_dir = None
+    vet_dir = None
+    if directory is not None and 'UNIT' in stages and (directory / 'unit').is_dir():
+        unit_dir = directory / 'unit'
+    if directory is not None and 'VET' in stages and (directory / 'vet').is_dir():
+        vet_dir = directory / 'vet'
+    return TestPlan(
+        context=context, origin=origin, steps=planned, requested=requested,
+        depends={s.label: [d for d in depends[s.label] if d in selected] for s in planned},
+        unit_dir=unit_dir, vet_dir=vet_dir, notes=notes,
+        complete=(len(planned) == len(ordered) and len(ordered) > 0)
+    )
+
+
+def build_plans(
+    datasets, types, outputdir, kinds=None, no_deps=False, coverage=False,
+    ignore_calibs=False
+):
+    """
+    Expand the selected datasets into plans, dropping those with nothing to run.
+
+    Parameters
+    ----------
+    datasets : list of tuple
+        ``(dataset, origin)``, from :func:`select_datasets`.
+    types, outputdir, kinds, no_deps, coverage, ignore_calibs
+        As for :func:`expand_plan`.
+
+    Returns
+    -------
+    list of TestPlan
+        The plans that run something, in the order of ``datasets``.
+
+    Raises
+    ------
+    SelectionError
+        Raised if a ``--steps`` kind is unknown, belongs to a stage that wasn't
+        requested, or isn't a step of any selected dataset.
+    PlanError
+        Raised if a dataset's step dependencies form a cycle.
+    """
+    if kinds is not None:
+        classes = config.step_classes()
+        stages = {stage for name in types for stage in test_types()[name]}
+        errors = []
+        for kind in kinds:
+            if kind not in classes:
+                errors.append(f'Unknown step kind "{kind}"; choose from {", ".join(classes)}')
+            elif classes[kind].stage not in stages:
+                errors.append(
+                    f'Step kind "{kind}" is in stage {classes[kind].stage}, which the '
+                    'requested test types don\'t include'
+                )
+        if len(errors) > 0:
+            raise SelectionError('\n'.join(errors))
+    plans = [
+        expand_plan(
+            dataset, origin, types, outputdir, kinds=kinds, no_deps=no_deps,
+            coverage=coverage, ignore_calibs=ignore_calibs
+        )
+        for dataset, origin in datasets
+    ]
+    if kinds is not None and all(len(p.requested) == 0 for p in plans):
+        raise SelectionError(f'No selected dataset has a step of kind {", ".join(kinds)}')
+    return [p for p in plans if not p.is_empty()]
+
+
+class State:
+    """
+    A dataset's ``test_state.json``: the latest result of each of its steps and
+    pytest stages, kept across runs.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        The file.
+    dataset : str
+        The dataset's name.
+    """
+
+    def __init__(self, path, dataset):
+        self.path = path
+        self.data = {'dataset': dataset, 'steps': {}, 'pytest': {}}
+        if path.is_file():
+            try:
+                previous = json.loads(path.read_text())
+                self.data['steps'] = previous.get('steps', {})
+                self.data['pytest'] = previous.get('pytest', {})
+            except json.JSONDecodeError:
+                log.warning(f'Ignoring unreadable {path}')
+
+    def step(self, label):
+        """
+        Return the recorded result of a step.
+
+        Parameters
+        ----------
+        label : str
+            The step's label.
+
+        Returns
+        -------
+        pypeit_test.steps.StepResult or None
+            The result, or None if there is none.
+        """
+        data = self.data['steps'].get(label)
+        return None if data is None else steps.StepResult.from_dict(data)
+
+    def record_step(self, result):
+        """
+        Record a step's result, and save the file.
+        """
+        self.data['steps'][result.label] = result.to_dict()
+        self.save()
+
+    def record_pytest(self, name, result):
+        """
+        Record a pytest stage's result, and save the file.
+        """
+        self.data['pytest'][name] = result.to_dict()
+        self.save()
+
+    def save(self):
+        """
+        Write the file, atomically.
+        """
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(self.path.name + '.tmp')
+        tmp.write_text(json.dumps(self.data, indent=2) + '\n')
+        tmp.replace(self.path)
+
+
+@dataclasses.dataclass
+class PytestResult:
+    """
+    The outcome of one pytest run.
+
+    Parameters
+    ----------
+    name : str
+        What was tested, for reports.
+    returncode : int
+        pytest's exit status.
+    tests, failures, errors, skipped : int
+        The counts read from the JUnit XML file.
+    failed : list of str
+        The ids of the failed tests.
+    junit, log_file : str
+        The JUnit XML file and the file with pytest's console output.
+    start, end : datetime.datetime
+        When pytest started and finished.
+    """
+    name: str
+    returncode: int
+    tests: int = 0
+    failures: int = 0
+    errors: int = 0
+    skipped: int = 0
+    failed: list = dataclasses.field(default_factory=list)
+    junit: str = ''
+    log_file: str = ''
+    start: datetime.datetime | None = None
+    end: datetime.datetime | None = None
+
+    @property
+    def num_failed(self):
+        """
+        The number of failures this run counts toward the exit status: its failed
+        and errored tests, or 1 if pytest failed without reporting any (e.g. when it
+        collects no tests).
+        """
+        n = self.failures + self.errors
+        return 1 if n == 0 and self.returncode != 0 else n
+
+    def summary(self):
+        """
+        Return a one-line summary, e.g. ``12 passed, 1 failed, 2 skipped``.
+        """
+        passed = self.tests - self.failures - self.errors - self.skipped
+        text = f'{passed} passed, {self.failures + self.errors} failed, {self.skipped} skipped'
+        if self.returncode == 5:
+            text += ' (no tests collected)'
+        elif self.num_failed > 0 and self.failures + self.errors == 0:
+            text += f' (pytest exit status {self.returncode})'
+        return text
+
+    def to_dict(self):
+        """
+        Return the result as a JSON-serializable dictionary.
+        """
+        data = dataclasses.asdict(self)
+        for key in ['start', 'end']:
+            data[key] = None if data[key] is None else data[key].isoformat()
+        return data
+
+
+def read_junit(path):
+    """
+    Read the counts and failed tests from a JUnit XML file written by pytest.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        The file.
+
+    Returns
+    -------
+    dict
+        ``tests``, ``failures``, ``errors``, ``skipped`` and ``failed`` (the ids,
+        ``<classname>::<name>``, of the tests with a failure or error).  The counts
+        are zero if the file doesn't exist.
+    """
+    counts = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0, 'failed': []}
+    if not path.is_file():
+        return counts
+    root = ElementTree.parse(path).getroot()
+    suites = [root] if root.tag == 'testsuite' else root.findall('testsuite')
+    for suite in suites:
+        for key in ['tests', 'failures', 'errors', 'skipped']:
+            counts[key] += int(suite.get(key, '0'))
+        for case in suite.iter('testcase'):
+            if case.find('failure') is not None or case.find('error') is not None:
+                counts['failed'].append(f'{case.get("classname")}::{case.get("name")}')
+    return counts
+
+
+def run_pytest(
+    name, test_path, junit, log_file, cwd, redux_out=None, coverage=False,
+    show_warnings=False
+):
+    """
+    Run pytest on a directory, writing its results to a JUnit XML file.
+
+    Parameters
+    ----------
+    name : str
+        What is tested, for reports.
+    test_path : pathlib.Path
+        The tests.
+    junit : pathlib.Path
+        The JUnit XML file to write.
+    log_file : pathlib.Path
+        The file that receives pytest's console output.
+    cwd : pathlib.Path
+        The directory pytest runs in; ``coverage`` writes its data file there.
+    redux_out : pathlib.Path, optional
+        Passed as ``--redux_out``, for tests that read reduction products.
+    coverage : bool, optional
+        Run pytest under ``coverage``.
+    show_warnings : bool, optional
+        Don't pass ``--disable-warnings``.
+
+    Returns
+    -------
+    PytestResult
+        The outcome.
+    """
+    argv = [sys.executable, '-m']
+    if coverage:
+        argv += ['coverage', 'run'] + steps.coverage_options() + ['-m']
+    argv += [
+        'pytest', str(test_path), '-v', '-p', 'no:cacheprovider', f'--junitxml={junit}'
+    ]
+    if not show_warnings:
+        argv.append('--disable-warnings')
+    if redux_out is not None:
+        argv += ['--redux_out', str(redux_out)]
+    junit.unlink(missing_ok=True)
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+    cwd.mkdir(parents=True, exist_ok=True)
+    start = datetime.datetime.now()
+    with log_file.open('w') as f:
+        f.write(f'# {" ".join(argv)}\n')
+        f.flush()
+        process = subprocess.run(argv, stdout=f, stderr=subprocess.STDOUT, cwd=cwd)
+    return PytestResult(
+        name=name, returncode=process.returncode, junit=str(junit), log_file=str(log_file),
+        start=start, end=datetime.datetime.now(), **read_junit(junit)
+    )
+
+
+def disk_usage(path):
+    """
+    Return the size of a directory, in KiB, or None if it can't be measured.
+    """
+    if not path.is_dir():
+        return None
+    result = subprocess.run(
+        ['du', '-sk', str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+    )
+    if result.returncode != 0:
+        return None
+    return int(result.stdout.split()[0])
+
+
+@dataclasses.dataclass
+class DatasetResult:
+    """
+    The outcome of one dataset's job.
+
+    Parameters
+    ----------
+    plan : TestPlan
+        The plan.
+    steps : list of pypeit_test.steps.StepResult
+        The results of the planned steps, in order.
+    unit, vet : PytestResult, optional
+        The results of the dataset's ``unit/`` and ``vet/`` tests.
+    errors : list of str
+        Problems that stopped the job, e.g. missing raw data.
+    disk : int, optional
+        The size of the dataset's output directory afterward, in KiB.
+    """
+    plan: TestPlan
+    steps: list = dataclasses.field(default_factory=list)
+    unit: PytestResult | None = None
+    vet: PytestResult | None = None
+    errors: list = dataclasses.field(default_factory=list)
+    disk: int | None = None
+
+    def num_failed(self):
+        """
+        The failures this dataset counts toward the exit status: its failed steps,
+        its failed pytest tests, and 1 if its job was stopped.
+        """
+        n = len([r for r in self.steps if r.status == 'failed'])
+        n += sum(r.num_failed for r in [self.unit, self.vet] if r is not None)
+        return n + (1 if len(self.errors) > 0 else 0)
+
+    def duration(self):
+        """
+        The total run time of the steps that ran, in seconds.
+        """
+        return sum(r.duration.total_seconds() for r in self.steps if r.duration is not None)
+
+    def fully_measured(self):
+        """
+        Return True if every step of the dataset ran and passed, so its run time and
+        disk use can be recorded in ``timings.json``.
+        """
+        return (
+            self.plan.origin == 'registered' and self.plan.complete and len(self.errors) == 0
+            and all(r.status == 'passed' for r in self.steps) and self.disk is not None
+        )
+
+
+class Reporter:
+    """
+    Logs progress as the jobs run, and keeps the counts; safe to use from several
+    threads.
+
+    Parameters
+    ----------
+    num_steps : int
+        The number of planned steps.
+    """
+
+    def __init__(self, num_steps):
+        self.num_steps = num_steps
+        self.counts = {'passed': 0, 'failed': 0, 'skipped': 0, 'reused': 0}
+        self.lock = threading.Lock()
+
+    def _progress(self):
+        done = sum(self.counts.values())
+        return (
+            f'[{done}/{self.num_steps}: {self.counts["passed"]} passed, '
+            f'{self.counts["failed"]} failed, {self.counts["skipped"]} skipped, '
+            f'{self.counts["reused"]} reused]'
+        )
+
+    def step_started(self, plan, step):
+        """
+        Log that a step started.
+        """
+        with self.lock:
+            log.info(f'{self._progress()} STARTED {plan.name} {step.description()}')
+
+    def step_done(self, plan, result):
+        """
+        Count a step's result and log it, with its messages if it failed.
+        """
+        with self.lock:
+            self.counts[result.status] += 1
+            duration = (
+                '' if result.duration is None else f' in {_format_duration(result.duration)}'
+            )
+            message = (
+                f'{self._progress()} {result.status.upper()} {plan.name} '
+                f'{result.description}{duration}'
+            )
+            if result.status == 'failed':
+                log.error('\n'.join([message] + result.messages))
+            elif result.status == 'skipped':
+                log.warning('\n'.join([message] + result.messages))
+            else:
+                log.info(message)
+
+    def pytest_done(self, result):
+        """
+        Log a pytest run's result.
+        """
+        with self.lock:
+            message = f'pytest {result.name}: {result.summary()}'
+            if result.num_failed > 0:
+                log.error('\n'.join([message] + [f'    {t}' for t in result.failed]))
+            else:
+                log.info(message)
+
+
+def _format_duration(duration):
+    """
+    Format a :class:`datetime.timedelta` without its microseconds.
+    """
+    return str(datetime.timedelta(seconds=round(duration.total_seconds())))
+
+
+def _skipped_result(step, message):
+    """
+    Return the result of a step that was not run.
+    """
+    return steps.StepResult(
+        label=step.label, kind=step.kind, stage=step.stage, description=step.description(),
+        status='skipped', messages=[message]
+    )
+
+
+def run_dataset(plan, reporter, reuse=False, show_warnings=False):
+    """
+    Run one dataset's job: its unit tests, its steps, and its vet tests.
+
+    Parameters
+    ----------
+    plan : TestPlan
+        The plan.
+    reporter : Reporter
+        Logs the progress.
+    reuse : bool, optional
+        Skip a required (not requested) step whose previous success is still valid
+        (see :func:`_reusable`).
+    show_warnings : bool, optional
+        Show warnings in the pytest output.
+
+    Returns
+    -------
+    DatasetResult
+        The outcome.
+    """
+    context = plan.context
+    result = DatasetResult(plan=plan)
+    workdir = context.workdir
+    state = State(workdir / 'test_state.json', plan.dataset.name)
+
+    missing = sorted({str(p) for s in plan.steps for p in s.inputs() if not p.exists()})
+    if plan.unit_dir is not None and not context.raw_dir.is_dir():
+        missing = sorted(set(missing) | {str(context.raw_dir)})
+    if len(missing) > 0:
+        result.errors.append('Missing inputs: ' + ', '.join(missing))
+        for step in plan.steps:
+            step_result = _skipped_result(step, 'Not run: the dataset is missing inputs')
+            result.steps.append(step_result)
+            reporter.step_done(plan, step_result)
+        log.error(f'{plan.name}: missing inputs:\n    ' + '\n    '.join(missing))
+        return result
+
+    workdir.mkdir(parents=True, exist_ok=True)
+    pytest_dir = workdir / 'pytest'
+    if plan.unit_dir is not None:
+        result.unit = run_pytest(
+            f'{plan.dataset.name} unit', plan.unit_dir, pytest_dir / 'unit.xml',
+            pytest_dir / 'unit.log', workdir, coverage=context.coverage,
+            show_warnings=show_warnings
+        )
+        state.record_pytest('unit', result.unit)
+        reporter.pytest_done(result.unit)
+
+    statuses = {}
+    for step in plan.steps:
+        blocked = [d for d in plan.depends[step.label] if statuses[d] not in ['passed', 'reused']]
+        previous = None
+        if len(blocked) == 0 and reuse and step.label not in plan.requested:
+            previous = _reuse_candidate(step, state, statuses, plan.depends[step.label])
+        if len(blocked) > 0:
+            step_result = _skipped_result(
+                step, f'Not run: it requires {", ".join(blocked)}, which did not succeed'
+            )
+        elif previous is not None:
+            step_result = dataclasses.replace(
+                previous, status='reused', description=step.description(),
+                messages=[f'Reused the success of {previous.start}']
+            )
+        else:
+            reporter.step_started(plan, step)
+            step_result = step.run()
+            state.record_step(step_result)
+        statuses[step.label] = step_result.status
+        result.steps.append(step_result)
+        reporter.step_done(plan, step_result)
+
+    if plan.vet_dir is not None:
+        result.vet = run_pytest(
+            f'{plan.dataset.name} vet', plan.vet_dir, pytest_dir / 'vet.xml',
+            pytest_dir / 'vet.log', workdir, redux_out=context.redux_out,
+            coverage=context.coverage, show_warnings=show_warnings
+        )
+        state.record_pytest('vet', result.vet)
+        reporter.pytest_done(result.vet)
+
+    result.disk = disk_usage(workdir)
+    return result
+
+
+def _reuse_candidate(step, state, statuses, depends):
+    """
+    Return a step's previous success if ``--reuse`` can skip it, else None.
+
+    A previous success is reused only if it was recorded with the same PypeIt
+    version and inputs hash, its outputs still exist, and every planned step it
+    requires was reused too (a required step that ran again may have changed the
+    products it reads).
+
+    Parameters
+    ----------
+    step : pypeit_test.steps.Step
+        The step.
+    state : State
+        The dataset's recorded results.
+    statuses : dict
+        The statuses of the steps already handled, by label.
+    depends : list of str
+        The labels of the planned steps it requires.
+
+    Returns
+    -------
+    pypeit_test.steps.StepResult or None
+        The previous success, or None.
+    """
+    previous = state.step(step.label)
+    if previous is None or previous.status != 'passed':
+        return None
+    if previous.pypeit_version != pypeit.__version__:
+        return None
+    if any(statuses.get(d) != 'reused' for d in depends):
+        return None
+    if previous.inputs_hash != step.inputs_hash() or len(step.output_problems()) > 0:
+        return None
+    return previous
+
+
+class _HarnessOnly(logging.Filter):
+    """
+    Pass only the harness's own messages below WARNING to the console.
+
+    The engine reads some PypeIt files in-process, and PypeIt logs routine messages
+    about it to the same logger; they would bury the progress messages.
+    """
+
+    def filter(self, record):
+        return record.levelno >= logging.WARNING or 'pypeit_test' in Path(record.pathname).parts
+
+
+def init_logging(outputdir, quiet=False, verbose=False):
+    """
+    Log to the console and to ``<outputdir>/pypeit_test.log``.
+
+    Parameters
+    ----------
+    outputdir : pathlib.Path
+        The run's output directory.
+    quiet : bool, optional
+        Show only warnings and errors on the console.
+    verbose : bool, optional
+        Show debug messages on the console.
+
+    Returns
+    -------
+    pathlib.Path
+        The log file.
+    """
+    log_file = outputdir / 'pypeit_test.log'
+    level = logging.WARNING if quiet else logging.DEBUG if verbose else logging.INFO
+    log.init(level=level, log_file=log_file, log_file_level=logging.DEBUG)
+    log.sh.addFilter(_HarnessOnly())
+    return log_file
+
+
+def combine_coverage(outputdir, report_file):
+    """
+    Combine the coverage data files under the output directory into one report.
+
+    Parameters
+    ----------
+    outputdir : pathlib.Path
+        The run's output directory.
+    report_file : pathlib.Path
+        The report to write.
+    """
+    data_files = [str(p) for p in sorted(outputdir.rglob('.coverage.*'))]
+    if len(data_files) == 0:
+        Path(report_file).write_text('No coverage data files found.\n')
+        return
+    log.info(f'Combining {len(data_files)} coverage data files')
+    combine = subprocess.run(
+        [sys.executable, '-m', 'coverage', 'combine'] + data_files, cwd=outputdir,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+    )
+    if combine.returncode != 0:
+        Path(report_file).write_text(f'Failed to combine coverage data:\n{combine.stdout}')
+        return
+    with Path(report_file).open('w') as f:
+        subprocess.run(
+            [sys.executable, '-m', 'coverage', 'report', '-m'], cwd=outputdir, stdout=f,
+            stderr=subprocess.STDOUT
+        )
+
+
+def _tail(path, n):
+    """
+    Return the last ``n`` lines of a text file, or an empty list if it doesn't exist.
+    """
+    path = Path(path)
+    if not path.is_file():
+        return []
+    return path.read_text(errors='replace').splitlines()[-n:]
+
+
+def write_csv(path, results):
+    """
+    Write the performance CSV: one row per step that ran, then the disk use of each
+    dataset.  The format is the old engine's.
+
+    Parameters
+    ----------
+    path : str or pathlib.Path
+        The file.
+    results : list of DatasetResult
+        The datasets' results.
+    """
+    lines = [
+        'Setup,Test Type,Start Time,End Time,Duration(s),Memory Usage (bytes),'
+        'Duration (D:H:M:S), Memory Usage (MiB)'
+    ]
+    for result in results:
+        for r in result.steps:
+            if r.duration is None:
+                continue
+            mem = '' if r.max_mem is None else r.max_mem
+            mem_mib = '' if r.max_mem is None else r.max_mem / 2**20
+            lines.append(
+                f'{result.plan.dataset.name},{r.description},{r.start},{r.end},'
+                f'{r.duration.total_seconds()},{mem},{r.duration},{mem_mib}'
+            )
+    lines += ['', 'Setup,Space Usage (KiB),Space Usage (GiB)']
+    for result in results:
+        if result.disk is not None:
+            lines.append(f'{result.plan.dataset.name},{result.disk},{result.disk / 2**20}')
+    Path(path).write_text('\n'.join(lines) + '\n')
+
+
+def report_lines(run, detailed=True):
+    """
+    Return the text report of a run.
+
+    Parameters
+    ----------
+    run : RunResult
+        The run.
+    detailed : bool, optional
+        Describe every step; otherwise only the summary and the failures.
+
+    Returns
+    -------
+    list of str
+        The lines.
+    """
+    lines = ['Datasets:'] + [f'    {r.plan.name}' for r in run.datasets] + ['']
+    if run.threads > 1:
+        lines += [f'Ran the datasets in {run.threads} parallel jobs', '']
+    for result in run.datasets:
+        failed = result.num_failed() > 0
+        if not detailed and not failed:
+            continue
+        plan = result.plan
+        lines += [
+            '-' * 60, f'Dataset: {plan.name}', '-' * 60,
+            f'      Raw data: {plan.context.raw_dir}',
+            f'        Output: {plan.context.workdir}',
+            f'    Space used: {result.disk} KiB'
+        ]
+        lines += [f'          Note: {note}' for note in plan.notes]
+        lines += [f'         Error: {error}' for error in result.errors]
+        for pytest_result in [result.unit, result.vet]:
+            if pytest_result is not None:
+                lines.append(f'  pytest {pytest_result.name}: {pytest_result.summary()}')
+                lines += [f'      FAILED {t}' for t in pytest_result.failed]
+        for r in result.steps:
+            if not detailed and r.status != 'failed':
+                continue
+            duration = '' if r.duration is None else f' in {_format_duration(r.duration)}'
+            lines.append(f'  {r.status.upper():7} {r.description}{duration}')
+            if detailed or r.status == 'failed':
+                if r.max_mem is not None and r.max_mem > 0:
+                    lines.append(f'          Memory: {r.max_mem / 2**20:.1f} MiB')
+                lines += [f'          Log: {p}' for p in r.logs]
+                lines += [f'          Command: {" ".join(c)}' for c in r.commands[-1:]]
+                for message in r.messages:
+                    lines += [f'          {m}' for m in message.splitlines()]
+                if r.status == 'failed' and len(r.logs) > 0:
+                    lines.append('          End of log:')
+                    lines += [f'            {m}' for m in _tail(r.logs[-1], 3)]
+        lines.append('')
+    lines += run.summary_lines()
+    return lines
+
+
+@dataclasses.dataclass
+class RunResult:
+    """
+    The outcome of a run.
+
+    Parameters
+    ----------
+    datasets : list of DatasetResult
+        The datasets' results.
+    pytest : list of PytestResult
+        The global pytest runs.
+    threads : int
+        The number of parallel jobs.
+    start, end : datetime.datetime
+        When the run started and finished.
+    timings_lines : list of str
+        The comparison of the updated timings with the authoritative copy.
+    coverage_file : pathlib.Path, optional
+        The coverage report.
+    """
+    datasets: list
+    pytest: list
+    threads: int
+    start: datetime.datetime
+    end: datetime.datetime | None = None
+    timings_lines: list = dataclasses.field(default_factory=list)
+    coverage_file: Path | None = None
+
+    def num_failed(self):
+        """
+        The number of failures: failed steps, failed pytest tests, and stopped jobs.
+        """
+        return (
+            sum(r.num_failed() for r in self.datasets)
+            + sum(r.num_failed for r in self.pytest)
+        )
+
+    def summary_lines(self):
+        """
+        Return the run's summary.
+        """
+        counts = {'passed': 0, 'failed': 0, 'skipped': 0, 'reused': 0}
+        for result in self.datasets:
+            for r in result.steps:
+                counts[r.status] += 1
+        n = sum(counts.values())
+        lines = ['Summary', '-' * 60]
+        for r in self.pytest:
+            status = 'FAILED' if r.num_failed > 0 else 'PASSED'
+            lines.append(f'pytest {r.name} {status}: {r.summary()}')
+        for result in self.datasets:
+            for r in [result.unit, result.vet]:
+                if r is not None and r.num_failed > 0:
+                    lines.append(f'pytest {r.name} FAILED: {r.summary()}')
+        lines.append(
+            f'Steps: {n} planned, {counts["passed"]} passed, {counts["failed"]} failed, '
+            f'{counts["skipped"]} skipped, {counts["reused"]} reused'
+        )
+        failed = [
+            f'    {result.plan.name} {r.description}'
+            for result in self.datasets for r in result.steps if r.status == 'failed'
+        ]
+        if len(failed) > 0:
+            lines += ['Failed steps:'] + failed
+        stopped = [f'    {r.plan.name}: {e}' for r in self.datasets for e in r.errors]
+        if len(stopped) > 0:
+            lines += ['Datasets not run:'] + stopped
+        disk = sum(r.disk for r in self.datasets if r.disk is not None)
+        lines.append(f'Total disk usage: {disk / 2**20:.3f} GiB')
+        lines += [''] + self.timings_lines
+        if self.coverage_file is not None:
+            lines += ['', 'Coverage:'] + _tail(self.coverage_file, 1)
+        lines += [
+            '', f'Started:  {self.start.isoformat()}',
+            f'Finished: {self.end.isoformat()}',
+            f'Total time: {_format_duration(self.end - self.start)}'
+        ]
+        lines.append(f'Failures: {self.num_failed()}')
+        return lines
+
+
+def _pytest_kwargs(name, test_path, tag, outputdir, coverage, show_warnings, redux_out=None):
+    """
+    Return the keyword arguments of :func:`run_pytest` for a global pytest run, whose
+    results go to ``<outputdir>/pytest/<tag>.xml`` and ``.log``.
+    """
+    pytest_dir = outputdir / 'pytest'
+    return dict(
+        name=name, test_path=test_path, junit=pytest_dir / f'{tag}.xml',
+        log_file=pytest_dir / f'{tag}.log', cwd=outputdir, redux_out=redux_out,
+        coverage=coverage, show_warnings=show_warnings
+    )
+
+
+def global_pytest(types, outputdir, coverage=False, show_warnings=False):
+    """
+    Return the global pytest runs to do before and after the dataset jobs.
+
+    These are PypeIt's own tests (``pypeit_tests``), and the not-yet-migrated
+    ``tests/unit`` and ``tests/vet``.  None of them depends on ``-i``/``-s``.
+
+    Parameters
+    ----------
+    types : list of str
+        The test types.
+    outputdir : pathlib.Path
+        The run's output directory.
+    coverage, show_warnings : bool, optional
+        As for :func:`run_pytest`.
+
+    Returns
+    -------
+    before, after : list of dict
+        The keyword arguments of :func:`run_pytest` for each run.
+    """
+    before = []
+    after = []
+    if 'pypeit_tests' in types:
+        before.append(_pytest_kwargs(
+            'PypeIt tests', resources.files('pypeit') / 'tests', 'pypeit_tests', outputdir,
+            coverage, show_warnings
+        ))
+    if 'unit' in types and (paths.tests_dir() / 'unit').is_dir():
+        before.append(_pytest_kwargs(
+            'tests/unit', paths.tests_dir() / 'unit', 'unit', outputdir, coverage,
+            show_warnings
+        ))
+    if 'vet' in types and (paths.tests_dir() / 'vet').is_dir():
+        after.append(_pytest_kwargs(
+            'tests/vet', paths.tests_dir() / 'vet', 'vet', outputdir, coverage,
+            show_warnings, redux_out=outputdir
+        ))
+    return before, after
+
+
+def parse_kinds(steps_option):
+    """
+    Split the ``--steps`` option into step kinds.
+
+    Parameters
+    ----------
+    steps_option : str or None
+        The option, a comma-separated list.
+
+    Returns
+    -------
+    list of str or None
+        The kinds, or None if the option wasn't given.
+    """
+    if steps_option is None:
+        return None
+    return [kind.strip() for kind in steps_option.split(',') if len(kind.strip()) > 0]
+
+
+def load_selection(pargs, outputdir):
+    """
+    Load the datasets, and select and expand them as the command line asks.
+
+    Parameters
+    ----------
+    pargs : argparse.Namespace
+        The parsed command line of ``pypeit_test``.
+    outputdir : pathlib.Path
+        The run's output directory.
+
+    Returns
+    -------
+    types : list of str
+        The test types.
+    registered : list of pypeit_test.config.Dataset
+        The registered datasets.
+    plans : list of TestPlan
+        The plans of the selected datasets that run something.
+
+    Raises
+    ------
+    SelectionError
+        Raised if a ``dataset.toml`` is invalid or the selection is.
+    PlanError
+        Raised if a dataset's step dependencies form a cycle.
+    """
+    types = expand_test_types([name for name in pargs.tests if name != 'plan'])
+    registered, errors = config.load_datasets()
+    if len(errors) > 0:
+        raise SelectionError(
+            'Invalid dataset configuration (see pypeit_test validate):\n' + '\n'.join(errors)
+        )
+    datasets = select_datasets(
+        registered, instruments=pargs.instruments, setups=pargs.setups,
+        unregistered=pargs.unregistered, configs=pargs.config
+    )
+    plans = build_plans(
+        datasets, types, outputdir, kinds=parse_kinds(pargs.steps), no_deps=pargs.no_deps,
+        coverage=pargs.coverage is not None, ignore_calibs=pargs.do_not_reuse_calibs
+    )
+    return types, registered, plans
+
+
+def plan_command(pargs):
+    """
+    Run ``pypeit_test plan``: print the expanded plans and the raw directories they
+    need, without running anything.
+
+    Parameters
+    ----------
+    pargs : argparse.Namespace
+        The parsed command line of ``pypeit_test``.
+
+    Returns
+    -------
+    int
+        0, or 1 if the selection is invalid.
+    """
+    outputdir = Path(pargs.outputdir).absolute()
+    try:
+        types, _, plans = load_selection(pargs, outputdir)
+    except (SelectionError, PlanError) as e:
+        print(f'ERROR: {e}', file=sys.stderr)
+        return 1
+    before, after = global_pytest(types, outputdir)
+    raw_dirs = sorted({plan.dataset.raw for plan in plans if plan.needs_raw()})
+    if pargs.json:
+        data = {
+            'test_types': types, 'global_pytest': [k['name'] for k in before + after],
+            'datasets': [plan.to_dict() for plan in plans], 'raw_dirs': raw_dirs
+        }
+        print(json.dumps(data, indent=2))
+        return 0
+    print(f'Test types: {", ".join(types)}')
+    if len(before) + len(after) > 0:
+        print(f'Global pytest runs: {", ".join(k["name"] for k in before + after)}')
+    for plan in plans:
+        print(f'\n{plan.name}  (raw data: {plan.dataset.raw})')
+        if plan.unit_dir is not None:
+            print(f'    unit tests: {plan.unit_dir}')
+        for step in plan.steps:
+            requires = plan.depends[step.label]
+            after_text = '' if len(requires) == 0 else f'  (after {", ".join(requires)})'
+            added = '' if step.label in plan.requested else '  [required]'
+            print(f'    {step.stage:9} {step.label:28} {step.description()}{after_text}{added}')
+        if plan.vet_dir is not None:
+            print(f'    vet tests: {plan.vet_dir}')
+        for note in plan.notes:
+            print(f'    Note: {note}')
+    print(f'\n{len(plans)} dataset(s); raw directories needed ({len(raw_dirs)}):')
+    for raw in raw_dirs:
+        print(f'    {raw}')
+    return 0
+
+
+def _run_job(plan, reporter, reuse, show_warnings):
+    """
+    Run one dataset's job, recording an unexpected exception as a job error.
+    """
+    try:
+        return run_dataset(plan, reporter, reuse=reuse, show_warnings=show_warnings)
+    except Exception:
+        log.error(f'{plan.name}: exception in the job:\n{traceback.format_exc()}')
+        return DatasetResult(plan=plan, errors=[f'Exception: {traceback.format_exc()}'])
+
+
+def run(pargs):
+    """
+    Run the new engine on the parsed command line of ``pypeit_test``.
+
+    Parameters
+    ----------
+    pargs : argparse.Namespace
+        The parsed command line.
+
+    Returns
+    -------
+    int
+        The number of failures (failed steps, failed pytest tests, and datasets that
+        could not run), capped at 255; 1 if the run could not start.
+    """
+    start = datetime.datetime.now()
+    outputdir = Path(pargs.outputdir).absolute()
+    outputdir.mkdir(parents=True, exist_ok=True)
+    init_logging(outputdir, quiet=pargs.quiet, verbose=pargs.verbose)
+    try:
+        types, registered, plans = load_selection(pargs, outputdir)
+    except (SelectionError, PlanError) as e:
+        log.error(str(e))
+        return 1
+    if any(len(plan.steps) > 0 for plan in plans) and shutil.which('run_pypeit') is None:
+        log.error('PypeIt is not installed: run_pypeit is not on the PATH')
+        return 1
+    if pargs.threads < 1:
+        log.error('The number of threads must be at least 1')
+        return 1
+    if pargs.threads > 1:
+        # Keep numpy's own threads from competing with the parallel jobs.
+        os.environ['OMP_NUM_THREADS'] = '1'
+    if pargs.reuse and pargs.steps is None:
+        log.warning('--reuse has no effect without --steps')
+
+    reference = timings.load(timings.authoritative_file())
+    ranked = timings.order([plan.dataset.name for plan in plans], reference)
+    plans = sorted(plans, key=lambda plan: ranked.index(plan.dataset.name))
+    coverage = pargs.coverage is not None
+    if coverage:
+        for path in outputdir.rglob('.coverage*'):
+            path.unlink(missing_ok=True)
+
+    log.info(f'Test types: {", ".join(types)}')
+    log.info(f'Running {len(plans)} dataset(s) in {pargs.threads} parallel job(s), slowest '
+             'first:\n    ' + '\n    '.join(plan.name for plan in plans))
+    reporter = Reporter(sum(len(plan.steps) for plan in plans))
+    before, after = global_pytest(
+        types, outputdir, coverage=coverage, show_warnings=pargs.show_warnings
+    )
+    run_result = RunResult(datasets=[], pytest=[], threads=pargs.threads, start=start)
+    for kwargs in before:
+        log.info(f'Running pytest on {kwargs["test_path"]}')
+        run_result.pytest.append(run_pytest(**kwargs))
+        reporter.pytest_done(run_result.pytest[-1])
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=pargs.threads) as pool:
+        futures = [
+            pool.submit(_run_job, plan, reporter, pargs.reuse, pargs.show_warnings)
+            for plan in plans
+        ]
+        results = [future.result() for future in futures]
+    run_result.datasets = sorted(results, key=lambda r: r.plan.dataset.name)
+
+    for kwargs in after:
+        log.info(f'Running pytest on {kwargs["test_path"]}')
+        run_result.pytest.append(run_pytest(**kwargs))
+        reporter.pytest_done(run_result.pytest[-1])
+
+    if coverage:
+        combine_coverage(outputdir, Path(pargs.coverage).absolute())
+        run_result.coverage_file = Path(pargs.coverage).absolute()
+
+    measured = {
+        r.plan.dataset.name: {'duration': round(r.duration(), 1), 'disk': r.disk}
+        for r in run_result.datasets if r.fully_measured()
+    }
+    updated = timings.update(reference, measured, [d.name for d in registered])
+    updated_file = outputdir / 'timings.json'
+    timings.write(
+        updated_file, updated,
+        f'Written by pypeit_test on {start.date().isoformat()} with PypeIt '
+        f'{pypeit.__version__}: the authoritative timings, with the {len(measured)} '
+        'dataset(s) this run measured in place.'
+    )
+    run_result.timings_lines = (
+        [f'Timings: measured {len(measured)} dataset(s); updated copy in {updated_file}']
+        + timings.format_comparison(timings.compare(reference, updated))
+    )
+    run_result.end = datetime.datetime.now()
+
+    report = pargs.report
+    if report is None and pargs.quiet:
+        report = outputdir / 'pypeit_test_results.txt'
+    if report is not None:
+        Path(report).write_text('\n'.join(report_lines(run_result, detailed=True)) + '\n')
+        log.info(f'Wrote the report to {report}')
+    if pargs.csv is not None:
+        write_csv(pargs.csv, run_result.datasets)
+    summary = report_lines(run_result, detailed=pargs.verbose)
+    if run_result.num_failed() > 0:
+        log.warning('\n'.join(summary))
+    else:
+        log.info('\n'.join(summary))
+    log.close_file()
+    return min(run_result.num_failed(), 255)
