@@ -87,3 +87,13 @@ string literal) and reads the retired `Cooked` directory; it is left for Phase 6
 | `vet/test_wavelengths.py::test_not_alfosc` | `not_alfosc/<grism>/vet/test_wavelengths.py::test_wavelength_rms`, for `grism3`, `grism4_nobin`, `grism5`, `grism7`, `grism10`, `grism11`, `grism17`, `grism18`, `grism19`, `grism20` | split, one test per dataset, each with the old threshold; uses `helpers.wavecalib.check_wavecalib_rms` |
 | `vet/test_wavelengths.py::test_mdm_modspec` | `mdm_modspec/Echelle/vet/test_wavelengths.py::test_wavelength_rms` | uses `helpers.wavecalib.check_wavecalib_rms` |
 | `vet/test_wavelengths.py::test_subaru_focas` | `subaru_focas/300B_None/vet/test_wavelengths.py::test_wavelength_rms` | uses `helpers.wavecalib.check_wavecalib_rms` (solution 1) |
+
+## Phase 6, batch D: `keck_mosfire`, `keck_nires`
+
+| Old test | New location | Notes |
+|---|---|---|
+| `vet/test_coadd2d.py::test_offsets_and_weights` | `keck_nires/ABBA_nostandard/vet/test_coadd2d.py::test_offsets_and_weights`, `keck_mosfire/long2pos1_H/vet/test_coadd2d.py::test_offsets_and_weights` | split into its two datasets; the working directory is restored afterward |
+| `vet/test_echelles.py::test_keck_nires_orders` | `keck_nires/<setup>/vet/test_echelle.py::test_orders`, for `ABBA_wstandard`, `ABBA_nostandard`, `ABC_nostandard`, `ABpat_wstandard`, `ABBA_nostandard_faint` | split, one test per setup; uses `helpers.echelle.check_orders` |
+| `vet/test_scripts.py::test_setup_coadd2d` | `keck_mosfire/mask1_K_with_continuum/vet/test_coadd2d.py::test_only_and_exclude_slits` | split; the `gemini_gnirs_echelle/32_SB_SXD` part stays.  The `.coadd2d` files are written to scratch (they were written into the products) |
+| `vet/test_slitmask.py::test_assign_maskinfo_add_missing` | `keck_mosfire/J_multi/vet/test_slitmask.py::test_assign_maskinfo_add_missing` | split; the `keck_deimos/830G_M_8500` part stays.  Uses `helpers.slitmask.recover_maskdef_info`; the spectra are written to scratch (they were written to PypeIt's `pypeit/tests/files/`) |
+| `vet/test_step_by_step.py::test_keck_mosfire` | `keck_mosfire/Y_long/vet/test_step_by_step.py::test_step_by_step` | `requires_steps('step_by_step')`; uses `helpers.step_by_step.compare_science_frames`; two parametrized cases |

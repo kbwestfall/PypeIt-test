@@ -42,12 +42,6 @@ def test_magellan_mage_orders(redux_out):
 #    # Some orders are rightly rejected
 #    chk_orders(instr, redux_out, det='MSC01', max_bad=3)
 
-def test_keck_nires_orders(redux_out):
-    """ Confirm that all of the orders processed fine for each setup"""
-    instr = 'keck_nires'
-
-    chk_orders(instr, redux_out)
-
 def test_gemini_gnirs_orders(redux_out):
     """ Confirm that all of the orders processed fine for each setup"""
     instr = 'gemini_gnirs_echelle'

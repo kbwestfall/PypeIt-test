@@ -30,7 +30,8 @@ def flat_files(instr='keck_deimos'):
 
 
 def test_assign_maskinfo_add_missing(redux_out):
-    instr_names = ['keck_deimos', 'keck_mosfire']
+    # The keck_mosfire/J_multi part of this test is in that dataset's vet/test_slitmask.py
+    instr_names = ['keck_deimos']
     for name in instr_names:
         # Spectrograph
         instrument = load_spectrograph(name)

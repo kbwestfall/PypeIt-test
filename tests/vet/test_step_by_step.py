@@ -118,12 +118,3 @@ def test_keck_deimos(redux_out):
     by_steps_science_dir = Path(base_dir, "step_by_step", "Science")
 
     compare_science_frames("d0225_0054", "MSC01", full_science_dir, by_steps_science_dir)
-
-def test_keck_mosfire(redux_out):
-    base_dir = Path(redux_out, 'keck_mosfire', 'Y_long')
-
-    full_science_dir = Path(base_dir, "Science")
-    by_steps_science_dir = Path(base_dir, "step_by_step", "Science")
-
-    compare_science_frames("m191118_0064", "DET01", full_science_dir, by_steps_science_dir)
-    compare_science_frames("m191120_0043", "DET01", full_science_dir, by_steps_science_dir)

@@ -114,6 +114,7 @@ test_datacube.py         Datacubes
 test_telluric.py         Telluric correction
 test_quicklook.py        Quick-look reductions
 test_step_by_step.py     The step-by-step reductions
+test_echelle.py          Echelle orders
 test_ncpu.py             Serial and ``--ncpu`` reductions agree
 test_scripts.py          PypeIt scripts run on the reduction products
 test_specutils.py        Reading the products with ``specutils``
