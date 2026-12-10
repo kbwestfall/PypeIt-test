@@ -5,10 +5,18 @@ The authoritative copy, ``timings.json`` at the top level of the repository, rec
 the run time and disk use of each dataset in the development tests, as measured on
 Nautilus.  Every run of the new engine uses it to start the slowest datasets first,
 and writes an updated copy, ``<outputdir>/timings.json``, with the values it measured.
-``pypeit_test timings`` compares an updated copy with the authoritative one and
-reports the significant differences; the run's report includes the same comparison.  Whether to
-replace the authoritative copy with an updated one is the developer's decision, made in
-a pull request.
+
+The run times matter only through the order they give, so the authoritative copy needs
+updating only when its order would make a run take longer.  ``pypeit_test timings``
+(and each run's report) compares the two orders: their rank correlation, and the wall
+time of a simulated run of every dataset, with the updated run times, started in each
+order (:func:`compare_order`).  It recommends an update when the authoritative order
+costs more than a threshold (2% by default).  Run times measured on Nautilus vary by
+tens of percent between runs, mostly by a factor common to the whole run, which
+changes no ranks.  ``--details`` also lists the datasets whose values changed
+significantly (:func:`compare`).  Whether to replace the authoritative copy is the
+developer's decision, made in a pull request.  (The disk use is recorded for the disk
+budget of cloud runs; when it needs updating is decided with that budget.)
 
 The file is a JSON object:
 
@@ -26,8 +34,11 @@ The file is a JSON object:
 """
 import argparse
 import dataclasses
+import heapq
 import json
 from pathlib import Path
+
+from scipy import stats
 
 from . import paths
 
@@ -259,6 +270,160 @@ def order(names, timings):
     return known + sorted(n for n in names if n not in timings)
 
 
+def simulate_wall_time(names, durations, jobs):
+    """
+    Return the wall time of a simulated run of datasets started in a given order.
+
+    Each dataset starts, in turn, on the first of ``jobs`` workers to become free, as in
+    the new engine.
+
+    Parameters
+    ----------
+    names : list of str
+        The datasets, in the order they start.
+    durations : dict
+        Maps each dataset to its run time, in seconds.
+    jobs : int
+        The number of parallel jobs.
+
+    Returns
+    -------
+    float
+        The time the last dataset finishes, in seconds.
+    """
+    free = [0.] * jobs
+    for name in names:
+        heapq.heappush(free, heapq.heappop(free) + durations[name])
+    return max(free)
+
+
+@dataclasses.dataclass
+class OrderComparison:
+    """
+    How the order given by updated timings differs from the reference order, and what
+    the difference costs.
+
+    Parameters
+    ----------
+    tau : float or None
+        Kendall's rank correlation between the reference and updated run times of the
+        datasets in both; None if fewer than two are.
+    top : int
+        The number of slowest datasets compared.
+    top_overlap : int
+        How many of the ``top`` first datasets of the two orders are the same.
+    jobs : int
+        The number of parallel jobs simulated.
+    wall_reference, wall_updated : float
+        The simulated wall time, in seconds, of a run of every dataset with the updated
+        run times, started in the reference and the updated order.
+    threshold : float
+        The relative cost of the reference order above which an update is recommended.
+    """
+    tau: float | None
+    top: int
+    top_overlap: int
+    jobs: int
+    wall_reference: float
+    wall_updated: float
+    threshold: float
+
+    @property
+    def cost(self):
+        """
+        The extra wall time of the reference order, as a fraction of the updated
+        order's.
+        """
+        if self.wall_updated == 0:
+            return 0.
+        return (self.wall_reference - self.wall_updated) / self.wall_updated
+
+    def update_recommended(self):
+        """
+        Return True if the reference order costs more than :attr:`threshold`.
+        """
+        return self.cost > self.threshold
+
+
+def compare_order(reference, updated, jobs=8, threshold=0.02, top=20):
+    """
+    Compare the order the updated timings give with the reference order.
+
+    Every dataset in ``updated`` is simulated (:func:`simulate_wall_time`) with its
+    updated run time, started once in the reference order (datasets the reference
+    lacks start last, as in a run) and once in the updated order.
+
+    Parameters
+    ----------
+    reference, updated : dict
+        The timings, as returned by :func:`load`.
+    jobs : int, optional
+        The number of parallel jobs simulated.
+    threshold : float, optional
+        The relative cost of the reference order above which an update is recommended.
+    top : int, optional
+        The number of slowest datasets whose overlap is reported.
+
+    Returns
+    -------
+    OrderComparison
+        The comparison.
+    """
+    names = sorted(updated)
+    durations = {name: updated[name]['duration'] for name in names}
+    reference_order = order(names, reference)
+    updated_order = order(names, updated)
+    common = [name for name in names if name in reference]
+    tau = None
+    if len(common) > 1:
+        tau = float(stats.kendalltau(
+            [reference[name]['duration'] for name in common],
+            [updated[name]['duration'] for name in common]
+        ).statistic)
+    top = min(top, len(names))
+    return OrderComparison(
+        tau=tau, top=top, top_overlap=len(set(reference_order[:top]) & set(updated_order[:top])),
+        jobs=jobs, wall_reference=simulate_wall_time(reference_order, durations, jobs),
+        wall_updated=simulate_wall_time(updated_order, durations, jobs), threshold=threshold
+    )
+
+
+def format_order_comparison(comparison):
+    """
+    Describe an order comparison, for reports.
+
+    Parameters
+    ----------
+    comparison : OrderComparison
+        The comparison.
+
+    Returns
+    -------
+    list of str
+        The lines of the description.
+    """
+    tau = 'n/a' if comparison.tau is None else f'{comparison.tau:.3f}'
+    lines = [
+        f'Run order: Kendall tau {tau} between the authoritative and updated run times; '
+        f'{comparison.top_overlap} of the {comparison.top} slowest datasets in common.',
+        f'Simulated wall time with {comparison.jobs} job(s): '
+        f'{comparison.wall_reference / 3600:.2f} h in the authoritative order, '
+        f'{comparison.wall_updated / 3600:.2f} h in the updated order '
+        f'({100 * comparison.cost:+.1f}%).'
+    ]
+    if comparison.update_recommended():
+        lines.append(
+            f'Updating timings.json is recommended: the authoritative order costs more '
+            f'than {100 * comparison.threshold:.0f}% in wall time.'
+        )
+    else:
+        lines.append(
+            f'Updating timings.json is not needed: the authoritative order costs at most '
+            f'{100 * comparison.threshold:.0f}% in wall time.'
+        )
+    return lines
+
+
 def parser(options=None):
     """
     Parse the arguments of ``pypeit_test timings``.
@@ -276,7 +441,9 @@ def parser(options=None):
     p = argparse.ArgumentParser(
         prog='pypeit_test timings', formatter_class=argparse.ArgumentDefaultsHelpFormatter,
         description='Compare the timings a run measured with the authoritative '
-                    'timings.json, and report the significant differences.'
+                    'timings.json: whether the run order they give differs enough to '
+                    'recommend an update, and (with --details) the datasets whose run '
+                    'time or disk use changed significantly.'
     )
     p.add_argument(
         'updated', type=str, nargs='?', default='REDUX_OUT/timings.json',
@@ -288,16 +455,31 @@ def parser(options=None):
              'repository ($PYPEIT_TST).'
     )
     p.add_argument(
+        '--jobs', type=int, default=8,
+        help='The number of parallel jobs of the simulated run.'
+    )
+    p.add_argument(
+        '--threshold', type=float, default=0.02,
+        help='Recommend an update when the authoritative order makes the simulated run '
+             'longer by more than this fraction.'
+    )
+    p.add_argument(
+        '--details', default=False, action='store_true',
+        help='Also list the datasets whose run time or disk use changed significantly, '
+             'by the thresholds below.'
+    )
+    p.add_argument(
         '--relative', type=float, default=0.25,
-        help='Smallest significant change, as a fraction of the reference value.'
+        help='With --details: smallest significant change, as a fraction of the '
+             'reference value.'
     )
     p.add_argument(
         '--min-duration', type=float, default=120.,
-        help='Smallest significant change in a run time, in seconds.'
+        help='With --details: smallest significant change in a run time, in seconds.'
     )
     p.add_argument(
         '--min-disk', type=float, default=100.,
-        help='Smallest significant change in disk use, in MiB.'
+        help='With --details: smallest significant change in disk use, in MiB.'
     )
     return p.parse_args(options)
 
@@ -322,11 +504,16 @@ def main(options=None):
         print(f'No timings file: {updated_file}')
         return 1
     reference_file = authoritative_file() if args.reference is None else Path(args.reference)
-    comparison = compare(
-        load(reference_file), load(updated_file), relative=args.relative,
-        min_duration=args.min_duration, min_disk=args.min_disk * 1024
-    )
+    reference, updated = load(reference_file), load(updated_file)
     print(f'Comparing {updated_file} with {reference_file}')
-    for line in format_comparison(comparison):
+    comparison = compare_order(reference, updated, jobs=args.jobs, threshold=args.threshold)
+    for line in format_order_comparison(comparison):
         print(line)
+    if args.details:
+        details = compare(
+            reference, updated, relative=args.relative, min_duration=args.min_duration,
+            min_disk=args.min_disk * 1024
+        )
+        for line in format_comparison(details):
+            print(line)
     return 0

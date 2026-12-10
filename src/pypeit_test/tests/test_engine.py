@@ -418,8 +418,11 @@ def test_run_everything(suite, monkeypatch):
     assert sorted(updated) == ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1'], (
         'the updated timings should record every fully run dataset'
     )
-    assert 'Datasets not in the authoritative timings' in text, (
-        'the report should include the timings comparison'
+    assert 'Simulated wall time with 2 job(s)' in text, (
+        'the report should include the order comparison, simulated with the run\'s jobs'
+    )
+    assert 'pypeit_test timings' in text and '--details' in text, (
+        'the report should say how to see the per-dataset changes'
     )
 
 
@@ -747,11 +750,75 @@ def test_timings_command(tmp_path, capsys):
     assert timings.main([str(updated), '--reference', str(reference)]) == 0, (
         'the comparison should succeed'
     )
+    out = capsys.readouterr().out
+    assert 'Updating timings.json is not needed' in out, (
+        'identical timings should not call for an update'
+    )
+    assert 'No significant differences' not in out, 'the details need --details'
+    assert timings.main([str(updated), '--reference', str(reference), '--details']) == 0, (
+        'the comparison with details should succeed'
+    )
     assert 'No significant differences' in capsys.readouterr().out, (
-        'identical timings should be reported as such'
+        'identical timings should have no per-dataset differences'
     )
     assert timings.main([str(tmp_path / 'missing.json')]) == 1, (
         'a missing timings file should fail'
+    )
+
+
+def test_simulate_wall_time():
+    durations = {'a': 10., 'b': 6., 'c': 5., 'd': 4.}
+    # Slowest first: a (0-10) | b (0-6), c (6-11) | d (10-14)
+    assert timings.simulate_wall_time(['a', 'b', 'c', 'd'], durations, 2) == 14., (
+        'each dataset should start on the first worker to become free'
+    )
+    # Fastest first: d (0-4), b (4-10) | c (0-5), a (5-15)
+    assert timings.simulate_wall_time(['d', 'c', 'b', 'a'], durations, 2) == 15., (
+        'starting the slowest dataset last should lengthen the run'
+    )
+    assert timings.simulate_wall_time(['a', 'b'], durations, 4) == 10., (
+        'with more workers than datasets, the slowest one sets the wall time'
+    )
+
+
+def _timings(durations):
+    return {name: {'duration': d, 'disk': 1} for name, d in durations.items()}
+
+
+def test_compare_order():
+    reference = _timings({'a/1': 100., 'b/1': 60., 'c/1': 50., 'd/1': 40.})
+
+    # Every run time twice as long: no rank changes, nothing to gain
+    comparison = timings.compare_order(
+        reference, _timings({k: 2 * v['duration'] for k, v in reference.items()}), jobs=2
+    )
+    assert comparison.tau == 1., 'a common factor changes no ranks'
+    assert comparison.top_overlap == 4, 'the same slowest datasets'
+    assert comparison.cost == 0. and not comparison.update_recommended(), (
+        'a common factor should not call for an update'
+    )
+
+    # The fastest dataset became the slowest: the reference order starts it last
+    updated = _timings({'a/1': 100., 'b/1': 60., 'c/1': 50., 'd/1': 300.})
+    comparison = timings.compare_order(reference, updated, jobs=2)
+    # Reference order: a (0-100), d (100-400) | b (0-60), c (60-110)
+    assert comparison.wall_reference == 400. and comparison.wall_updated == 300., (
+        'the wall times of the two orders'
+    )
+    assert comparison.update_recommended(), 'a costly order should call for an update'
+    lines = timings.format_order_comparison(comparison)
+    assert any('Updating timings.json is recommended' in line for line in lines), (
+        'the report should recommend the update'
+    )
+
+    # A new dataset, slow, without a reference timing, starts last
+    updated = _timings({'a/1': 100., 'b/1': 60., 'c/1': 50., 'd/1': 40., 'new/1': 200.})
+    comparison = timings.compare_order(reference, updated, jobs=2)
+    assert comparison.update_recommended(), (
+        'a slow dataset missing from the reference should call for an update'
+    )
+    assert timings.compare_order(reference, updated, jobs=2, threshold=10.).cost > 0, (
+        'the cost is reported whatever the threshold'
     )
 
 

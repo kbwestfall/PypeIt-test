@@ -317,18 +317,31 @@ Reports mark a dataset outside the development tests "(not in development tests)
 
 **Timings.**  ``timings.json``, at the top level of the repository, records the run
 time and disk use of each dataset in the development tests, as measured on Nautilus;
-the new engine uses it to start the slowest datasets first.  Every run writes an updated copy,
-``<outputdir>/timings.json``, with the values it measured for each dataset whose steps
-all ran and passed, and its report lists the significant differences.  To compare
-them again, with other thresholds:
+the new engine uses the run times to start the slowest datasets first.  Every run writes
+an updated copy, ``<outputdir>/timings.json``, with the values it measured for each
+dataset whose steps all ran and passed, and its report says whether the updated copy
+would change the run order enough to matter:
+
+- the rank correlation (Kendall's tau) between the two copies' run times, and how many
+  of the 20 slowest datasets they share;
+- the wall time of a simulated run of every dataset, with the updated run times and the
+  run's number of jobs, started in each copy's order.  An update is recommended when the
+  authoritative order makes it more than 2% longer.
+
+Run times on Nautilus vary by tens of percent between runs, mostly by a factor common to
+the whole run, which changes no ranks; so changes to individual datasets don't decide
+an update.  To compare again, with another number of jobs or threshold, or to list the
+datasets whose run time or disk use changed significantly (by more than 25% *and* 2
+minutes or 100 MiB, by default):
 
 .. code-block:: console
 
-    $ pypeit_test timings REDUX_OUT/timings.json --relative 0.5
+    $ pypeit_test timings REDUX_OUT/timings.json --jobs 16
+    $ pypeit_test timings REDUX_OUT/timings.json --details --relative 0.5
 
-A change is significant if it exceeds 25% *and* 2 minutes (run time) or 100 MiB (disk
-use).  The run never changes the authoritative copy; replacing it with an updated one,
-normally from a Nautilus run, is a decision for a pull request.
+The run never changes the authoritative copy; replacing it with an updated one, normally
+from a Nautilus run, is a decision for a pull request.  (The disk use is kept for the
+disk budget of cloud runs.)
 
 **Options.**  The new engine accepts the same options as the old one, except
 ``-p/--prep_only`` (use ``plan`` to see what would run, or ``--steps pypeit_setup`` to

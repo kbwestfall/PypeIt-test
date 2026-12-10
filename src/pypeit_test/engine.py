@@ -1452,7 +1452,10 @@ def run(pargs):
     )
     run_result.timings_lines = (
         [f'Timings: measured {len(measured)} dataset(s); updated copy in {updated_file}']
-        + timings.format_comparison(timings.compare(reference, updated))
+        + timings.format_order_comparison(
+            timings.compare_order(reference, updated, jobs=pargs.threads)
+        )
+        + [f'Per-dataset changes: pypeit_test timings {updated_file} --details']
     )
     run_result.end = datetime.datetime.now()
 

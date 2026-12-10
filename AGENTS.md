@@ -153,7 +153,10 @@ listing must match the current output of `pypeit_test -h`.
 - **`timings.json`** — the authoritative run time and disk use of each registered
   dataset, as measured on Nautilus; the new engine orders the datasets by it.  A run
   never changes it: each run writes an updated copy to `<outputdir>/timings.json`, and
-  replacing the committed copy is a decision for a pull request.  A dataset with no
+  replacing the committed copy is a decision for a pull request.  An update is
+  warranted only when it would change the run order enough to lengthen a run (the
+  report's simulated wall time, `timings.compare_order`); per-dataset changes, which
+  vary by tens of percent between Nautilus runs, don't decide it.  A dataset with no
   entry runs last.
 - **`pypeit_syncraw`** — syncs `RAW_DATA` via rclone; its remotes are hard-coded per
   developer, so it only works for the developers it lists.
