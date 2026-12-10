@@ -171,8 +171,12 @@ def main():
     # Run the test 
     my_args += f' pypeit_test -t {int(cpu_request)} {" ".join(arguments)} -r pypeit.report -o /tmp/REDUX_OUT --csv performance.csv {"-v" if pargs.verbose else ""};'
 
-    # Tar up the logs
-    my_args += f' find /tmp/REDUX_OUT -name "*test*log" -print | tar cfz logtar.tar.gz -T -;'
+    # Tar up the logs: the old engine's (*test*log), and the new engine's run log
+    # (pypeit_test.log), step logs (<dataset>/logs/) and pytest logs and JUnit files
+    # (<dataset>/pytest/)
+    my_args += (' find /tmp/REDUX_OUT \\( -name "*test*log" -o -path "*/logs/*.log"'
+                ' -o -path "*/pytest/*.log" -o -path "*/pytest/*.xml" \\) -print'
+                ' | tar cfz logtar.tar.gz -T -;')
 
     #Copy results back to s3    
     my_args += f' aws --endpoint $ENDPOINT_URL s3 cp pypeit.report s3://pypeit/Reports/{pargs.name}.report;'
