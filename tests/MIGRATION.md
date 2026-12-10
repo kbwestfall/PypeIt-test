@@ -132,3 +132,19 @@ string literal) and reads the retired `Cooked` directory; it is left for Phase 6
 | `vet/test_flexure.py::test_spat_flexure_science` | `keck_lris_blue/multi_600_4000_d560_slitless/vet/test_flexure.py::test_spat_flexure_science` | split; the `keck_hires`, `keck_esi` and `keck_deimos` parts stay.  Uses `helpers.flexure.check_spat_flexure_science` |
 | `vet/test_flexure.py::test_spat_flexure_tilts` | `keck_lris_red_mark4/long_600_10000_d680/vet/test_flexure.py::test_spat_flexure_tilts` | its message about the maximum lag said 10 while checking 20 |
 
+## Phase 6, batch F: `vlt_xshooter`, `magellan_mage`, `magellan_fire`, `gemini_gnirs_echelle`
+
+| Old test | New location | Notes |
+|---|---|---|
+| `vet/test_echelles.py::test_vlt_xshooter_orders` | `vlt_xshooter/<setup>/vet/test_echelle.py::test_orders`, for its 11 setups | split, one test per dataset; uses `helpers.echelle.check_orders` |
+| `vet/test_echelles.py::test_magellan_mage_orders` | `magellan_mage/1x1/vet/test_echelle.py::test_orders` | as above |
+| `vet/test_echelles.py::test_magellan_fire_orders` | `magellan_fire/<setup>/vet/test_echelle.py::test_orders`, for `FIRE_Echelle`, `FIRE_Long` | as above |
+| `vet/test_echelles.py::test_gemini_gnirs_orders` | `gemini_gnirs_echelle/<setup>/vet/test_echelle.py::test_orders`, for `10_LB_SXD`, `32_SB_SXD` | as above |
+| `vet/test_extraction.py::test_ech_manual` | `vlt_xshooter/VIS_manual/vet/test_extraction.py::test_manual_extraction` | the spec1d file by name (the second science frame), not by index in a sorted list |
+| `vet/test_specutils.py::test_identify_as_pypeit_file` | `gemini_gnirs_echelle/32_SB_SXD/vet/test_specutils.py::test_identify_as_pypeit_file` | parametrized by file, each case marked with the step that writes it; files by pattern, without time stamps |
+| `vet/test_specutils.py::test_identify_as_spec1d_file` | `gemini_gnirs_echelle/32_SB_SXD/vet/test_specutils.py::test_identify_as_spec1d_file` | as above |
+| `vet/test_specutils.py::test_identify_as_onespec_file` | `gemini_gnirs_echelle/32_SB_SXD/vet/test_specutils.py::test_identify_as_onespec_file` | as above |
+| `vet/test_specutils.py::test_load_spec1d` | `gemini_gnirs_echelle/32_SB_SXD/vet/test_specutils.py::test_load_spec1d` | |
+| `vet/test_specutils.py::test_load_onespec` | `gemini_gnirs_echelle/32_SB_SXD/vet/test_specutils.py::test_load_onespec` | parametrized as above |
+| `vet/test_scripts.py::test_setup_coadd2d` | `gemini_gnirs_echelle/32_SB_SXD/vet/test_coadd2d.py::test_setup_coadd2d` | the rest of the split (see batch D).  The `.coadd2d` files are written to scratch (they were written into the products) |
+

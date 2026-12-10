@@ -11,10 +11,8 @@ from IPython import embed
 matplotlib.use('agg')  # For Travis
 
 from pypeit import coadd1d
-from pypeit import inputfiles
 from pypeit.scripts import collate_1d
 from pypeit.scripts import rectify_2dspec
-from pypeit.scripts import setup_coadd2d
 
 
 def test_collate_1d(tmp_path, monkeypatch, redux_out):
@@ -108,80 +106,6 @@ def test_collate_1d(tmp_path, monkeypatch, redux_out):
         ])
         assert collate_1d.Collate1D.main(parsed_args) == 0
         
-
-def test_setup_coadd2d(redux_out):
-
-    # Set the pypeit file
-    _redux_out = Path(redux_out).absolute() / 'gemini_gnirs_echelle' / '32_SB_SXD'
-    pypeit_file = _redux_out / 'gemini_gnirs_echelle_32_sb_sxd.pypeit'
-
-    # move to the redux_out directory
-    cdir = os.getcwd()
-    os.chdir(_redux_out)
-
-    # Run the setup
-    setup_coadd2d.SetupCoAdd2D.main(
-        setup_coadd2d.SetupCoAdd2D.parse_args(['-f', str(pypeit_file)])
-    )
-
-    # Check the number of files
-    coadd_files = sorted(_redux_out.glob('gemini_gnirs_echelle_32_sb_sxd*.coadd2d'))
-    assert len(coadd_files) == 2, 'Wrong number of coadd2d files'
-    # Check the object names
-    assert sorted([c.name.split('.')[0].split('_')[-1] for c in coadd_files]) \
-                == ['HIP62745', 'pisco'], 'Object names changed'
-    # Try to read one of the files
-    coadd = inputfiles.Coadd2DFile.from_file(str(coadd_files[0]))
-    # Check the spec2d files to be coadded
-    assert len(coadd.filenames) == 2, 'Missing spec2d files'
-    # Check the offsets
-    assert coadd.config['coadd2d']['offsets'] == 'auto', 'Offsets changed'
-    # Clean-up
-    for f in coadd_files:
-        f.unlink()
-
-    # Run the setup, but change the offsets and weights
-    setup_coadd2d.SetupCoAdd2D.main(setup_coadd2d.SetupCoAdd2D.parse_args([
-        '-f', str(pypeit_file), '--offsets', 'maskdef_offsets', '--weights', 'uniform'
-    ]))
-
-    # Check the number of files
-    coadd_files = sorted(_redux_out.glob('gemini_gnirs_echelle_32_sb_sxd*.coadd2d'))
-    # Try to read one of the files
-    coadd = inputfiles.Coadd2DFile.from_file(str(coadd_files[0]))
-
-    # Check the offsets
-    assert coadd.config['coadd2d']['offsets'] == 'maskdef_offsets', 'Offsets do not match input'
-    assert coadd.config['coadd2d']['weights'] == 'uniform', 'Weights do not match input'
-    # Clean-up
-    for f in coadd_files:
-        f.unlink()
-
-    # Run the setup without the pypeit file and using the spec2d files
-    # get Science directory
-    sci_dir = _redux_out / 'Science'
-    # Run the setup
-    setup_coadd2d.SetupCoAdd2D.main(
-        setup_coadd2d.SetupCoAdd2D.parse_args(['-d', str(sci_dir), '--spat_toler', '10'])
-    )
-
-    # Check the number of files
-    coadd_files = sorted(Path().glob('gemini_gnirs_*.coadd2d'))
-    assert len(coadd_files) == 2, 'Wrong number of coadd2d files'
-    # Try to read one of the files
-    coadd = inputfiles.Coadd2DFile.from_file(str(coadd_files[0]))
-
-    # Check the offsets
-    assert coadd.config['coadd2d']['spat_toler'] == '10', 'Wrong value for spat_tol'
-    # Clean-up
-    for f in coadd_files:
-        f.unlink()
-
-    # The keck_mosfire/mask1_K_with_continuum part of this test (only_slits and
-    # exclude_slits) is in that dataset's vet/test_coadd2d.py
-
-    # Go back
-    os.chdir(cdir)
 
 def test_rectify_2dspec(redux_out):
     """Test the rectify_2dspec script."""
