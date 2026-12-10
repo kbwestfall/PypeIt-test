@@ -309,7 +309,7 @@ def test_template_covers_the_schema():
     data = tomllib.loads(text)
 
     classes = config.step_classes()
-    top_level = {'instrument', 'setup', 'raw', 'tags', 'development_test'}
+    top_level = {'instrument', 'setup', 'raw', 'tags', 'development_test', 'depends_on'}
     assert set(data) - top_level == set(classes), \
         'The template should show every step kind, and no others'
     assert top_level <= set(data), 'The template should show every top-level key'
@@ -319,3 +319,54 @@ def test_template_covers_the_schema():
         assert shown == expected, \
             f'The template should show exactly the keys of [[{kind}]]: {sorted(expected)}'
     assert 'after = [' in template.read_text(), 'The template should describe "after"'
+
+
+def _dependent(root, instrument, setup, depends_on):
+    """
+    Write a dataset with a reduction that depends on the given datasets.
+    """
+    names = ', '.join(f'"{n}"' for n in depends_on)
+    text = (
+        _header(instrument, setup) + f'depends_on = [{names}]\n'
+        '[[reduce]]\npypeit_file = "a.pypeit"\n'
+    )
+    return _make_dataset(root, text, instrument, setup, files={'a.pypeit': 'x'})
+
+
+def test_depends_on(tmp_path):
+    root = tmp_path / 'datasets'
+    _dependent(root, 'shane_kast_blue', 'a', ['shane_kast_red/b'])
+    _dependent(root, 'shane_kast_red', 'b', [])
+    datasets, errors = config.load_datasets(root)
+    assert errors == [], f'Valid dependencies should load without errors: {errors}'
+    assert datasets[0].depends_on == ['shane_kast_red/b'], 'depends_on should be read'
+    assert datasets[1].depends_on == [], 'depends_on should default to empty'
+
+
+@pytest.mark.parametrize('depends_on, fragments', [
+    (['shane_kast_red'], ('"shane_kast_red" must be <instrument>/<setup>',)),
+    (['shane_kast_blue/a'], ("can't depend on itself",)),
+    (['shane_kast_red/b', 'shane_kast_red/b'], ('more than once',)),
+])
+def test_depends_on_errors(tmp_path, depends_on, fragments):
+    toml_file = _dependent(tmp_path, 'shane_kast_blue', 'a', depends_on)
+    _assert_error(_errors(toml_file), *fragments)
+
+
+def test_depends_on_needs_a_reduction(tmp_path):
+    toml_file = _make_dataset(tmp_path, _header() + 'depends_on = ["shane_kast_red/b"]\n')
+    _assert_error(_errors(toml_file), 'depends_on needs a [[reduce]]')
+
+
+def test_dependency_problems(tmp_path):
+    root = tmp_path / 'datasets'
+    _dependent(root, 'shane_kast_blue', 'a', ['shane_kast_red/b', 'keck_deimos/missing'])
+    _dependent(root, 'shane_kast_red', 'b', ['shane_kast_red/c'])
+    _dependent(root, 'shane_kast_red', 'c', ['shane_kast_red/b'])
+    _, errors = config.load_datasets(root)
+    _assert_error(errors, 'shane_kast_blue/a', 'unknown dataset(s) keck_deimos/missing')
+    cycles = [e for e in errors if 'cycle' in e]
+    assert cycles == [
+        'depends_on forms a cycle: shane_kast_red/b -> shane_kast_red/c -> shane_kast_red/b'
+    ], f'The cycle should be reported once: {cycles}'
+

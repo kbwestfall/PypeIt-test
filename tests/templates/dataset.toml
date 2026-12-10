@@ -32,6 +32,11 @@ setup = "600_4310_d55"           # the setup name; must match the directory name
 #                                        # defaults to <instrument>/<setup>
 # tags = ["longslit", "optical"]         # optional: labels for selecting datasets
 development_test = true          # optional: run in the development tests; default false
+# depends_on = ["shane_kast_blue/600_4310_d55"]   # optional: datasets whose products the
+#                                        # vet tests read.  This dataset's vet tests run
+#                                        # after them, and a test that reads one (marked
+#                                        # requires_datasets) is skipped unless that
+#                                        # dataset is part of the same run and succeeded.
 
 # ---- PREP ---------------------------------------------------------------------------
 

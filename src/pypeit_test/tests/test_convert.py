@@ -40,7 +40,8 @@ def _registry():
     ]
     return SimpleNamespace(
         all_setups=all_setups, all_tests=all_tests,
-        raw_dir_name=lambda i: 'p200_ngps' if i.startswith('p200_ngps') else i
+        raw_dir_name=lambda i: 'p200_ngps' if i.startswith('p200_ngps') else i,
+        dataset_dependencies=lambda i, s: []
     )
 
 
@@ -243,3 +244,20 @@ def test_real_registry_converts():
     n_setups = sum(len(setups) for setups in registry.all_setups.values())
     assert len(datasets) == n_setups, 'Every setup in all_setups should become a dataset'
     assert ignored == [], f'Every registry entry should be for a setup in all_setups: {ignored}'
+
+
+def test_registry_dependencies(checkout):
+    reg = _registry()
+    reg.dataset_dependencies = (
+        lambda i, s: ['keck_deimos/830G_B'] if (i, s) == ('shane_kast_blue', '600_A') else []
+    )
+    convert.convert(registry=reg)
+    kast = config.load_dataset(paths.dataset_dir('shane_kast_blue', '600_A') / 'dataset.toml')
+    assert kast.depends_on == ['keck_deimos/830G_B'], 'depends_on should be written'
+    assert convert.check_equivalence(registry=reg) == [], 'The files should agree'
+
+    reg.dataset_dependencies = lambda i, s: []
+    differences = convert.check_equivalence(registry=reg)
+    assert differences == [
+        "shane_kast_blue/600_A: depends_on is ['keck_deimos/830G_B'], the registry gives []"
+    ], f'A changed dependency should be reported: {differences}'

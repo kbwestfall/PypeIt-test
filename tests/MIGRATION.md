@@ -147,4 +147,6 @@ string literal) and reads the retired `Cooked` directory; it is left for Phase 6
 | `vet/test_specutils.py::test_load_spec1d` | `gemini_gnirs_echelle/32_SB_SXD/vet/test_specutils.py::test_load_spec1d` | |
 | `vet/test_specutils.py::test_load_onespec` | `gemini_gnirs_echelle/32_SB_SXD/vet/test_specutils.py::test_load_onespec` | parametrized as above |
 | `vet/test_scripts.py::test_setup_coadd2d` | `gemini_gnirs_echelle/32_SB_SXD/vet/test_coadd2d.py::test_setup_coadd2d` | the rest of the split (see batch D).  The `.coadd2d` files are written to scratch (they were written into the products) |
+| `vet/test_flux_coadd1d.py::test_flux_setup_vlt_xshooter` | `vlt_xshooter/VIS_2x1/vet/test_flux_coadd1d.py::test_flux_and_coadd_vis_nir` | reads `vlt_xshooter/NIR`, `NIR_Feige110` and `VIS_1x1_Feige110` (`depends_on`, `requires_datasets`); skipped unless they are in the same run.  Uses `helpers.fluxing`.  Fluxes copies of the spec1d files in scratch and writes there (it fluxed the products in place and wrote into `REDUX_OUT/vlt_xshooter`) |
+| `vet/test_flux_coadd1d.py::test_feige110_ltt3218` | `vlt_xshooter/VIS_1x1_Feige110/vet/test_flux_coadd1d.py::test_cross_flux_standards` | reads `NIR_Feige110`, `VIS_1x1_LTT3218` and `NIR_LTT3218`, as above; its two `.coadd1d` files moved from `input_files/coadd1d/` to the dataset's `vet/files/` |
 

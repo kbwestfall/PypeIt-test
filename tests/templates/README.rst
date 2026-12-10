@@ -59,7 +59,17 @@ test, e.g. ``vet/files/``, read as ``Path(__file__).parent / 'files' / name``.
 
 A vet file names the steps whose products it checks with a ``requires_steps`` marker
 (without one, it checks the reduction); its tests are skipped if one of those steps did
-not succeed.  Logic that more than one dataset uses belongs in
+not succeed.
+
+A test that needs the products of other datasets (e.g. combining the arms of a
+multi-arm spectrograph) lists them in its dataset's ``depends_on``, names the ones it
+reads with ``@pytest.mark.requires_datasets(...)``, and reaches them with
+``dataset.dependency(name)``, a context for that dataset sharing the test's scratch
+directory.  The test runs only when those datasets are part of the same ``pypeit_test``
+run and succeeded; otherwise it is skipped, with the reason.  Like any test, it writes
+only to scratch: copy what it would modify (``pypeit_flux_calib``, for one, rewrites the
+spec1d files it fluxes).  Use this only when a test can't be split into one test per
+dataset.  Logic that more than one dataset uses belongs in
 ``src/pypeit_test/helpers/``, with its own harness tests; the expected values and
 thresholds stay in the dataset's tests.  Every ``assert`` carries a message that says
 what was expected.

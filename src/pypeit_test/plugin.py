@@ -20,7 +20,12 @@ directories of PypeIt tests:
   it checks (a vet file without it checks the reduction, ``reduce``).  A vet test is
   skipped when one of those steps did not succeed, according to the dataset's
   ``test_state.json``; with ``--steps``, only the vet tests that depend on one of the
-  named step kinds are selected.
+  named step kinds are selected;
+- the ``requires_datasets`` marker, with which a vet test names the other datasets
+  whose products it reads (:meth:`DatasetContext.dependency`).  They must be in its
+  dataset's ``depends_on``.  The test is skipped, with the reason, if one of them is
+  not part of the run (``--run_datasets``, which ``pypeit_test`` passes) or did not
+  succeed in it.
 """
 import dataclasses
 import json
@@ -30,6 +35,7 @@ from pathlib import Path
 import pytest
 
 from . import config
+from . import paths
 from . import steps
 
 
@@ -54,10 +60,14 @@ class DatasetContext:
     scratch : pathlib.Path
         An empty directory for the test's own outputs.  Tests that run part of the
         pipeline themselves write here, never into :attr:`workdir`.
+    dependencies : tuple of str, optional
+        The other datasets the test may read, named by its ``requires_datasets``
+        marker.
     """
     config: config.Dataset
     redux_out: Path | None
     scratch: Path
+    dependencies: tuple = ()
 
     @property
     def name(self):
@@ -113,6 +123,39 @@ class DatasetContext:
         return steps.Context(
             dataset=self.config, workdir=self.workdir, redux_out=self.redux_out
         ).products_dir
+
+    def dependency(self, name):
+        """
+        Return the context of another dataset whose products the test reads.
+
+        The other dataset shares this test's scratch directory, so files the test
+        writes there are visible through both contexts.
+
+        Parameters
+        ----------
+        name : str
+            The dataset, ``<instrument>/<setup>``, which the test's
+            ``requires_datasets`` marker must name.
+
+        Returns
+        -------
+        DatasetContext
+            Its context.
+
+        Raises
+        ------
+        DatasetPathError
+            Raised if the test's marker doesn't name the dataset.
+        """
+        if name not in self.dependencies:
+            raise DatasetPathError(
+                f'{self.name}: the test reads {name}, but its requires_datasets marker '
+                'doesn\'t name it'
+            )
+        return DatasetContext(
+            config=load_dataset(paths.datasets_dir() / name / 'dataset.toml'),
+            redux_out=self.redux_out, scratch=self.scratch
+        )
 
     def _allowed_roots(self):
         """
@@ -437,16 +480,28 @@ def pytest_addoption(parser):
         help='Comma-separated step kinds: select only the vet tests that depend on one '
              'of them.'
     )
+    group.addoption(
+        '--run_datasets', action='store', default=None,
+        help='Comma-separated datasets, <instrument>/<setup>, that are part of this run.  '
+             'A vet test that reads another dataset (requires_datasets) is skipped if '
+             'that dataset isn\'t listed.  Without it, every dataset counts as part of '
+             'the run.'
+    )
 
 
 def pytest_configure(config):
     """
-    Register the ``requires_steps`` marker.
+    Register the ``requires_steps`` and ``requires_datasets`` markers.
     """
     config.addinivalue_line(
         'markers',
         'requires_steps(*kinds): the step kinds whose products a vet test checks; '
         'without it, a vet test checks the reduction (reduce).'
+    )
+    config.addinivalue_line(
+        'markers',
+        'requires_datasets(*names): other datasets, <instrument>/<setup>, whose products '
+        'a vet test reads; they must be in its dataset\'s depends_on.'
     )
 
 
@@ -492,9 +547,64 @@ def pytest_collection_modifyitems(config, items):
         items[:] = keep
 
 
+def required_datasets(item):
+    """
+    Return the other datasets a vet test reads.
+
+    Parameters
+    ----------
+    item : pytest.Item
+        The test.
+
+    Returns
+    -------
+    list of str
+        The datasets named by its ``requires_datasets`` marker; empty without one.
+    """
+    marker = item.get_closest_marker('requires_datasets')
+    return [] if marker is None else list(marker.args)
+
+
+def unavailable_datasets(dataset, names, redux_out, run_datasets):
+    """
+    Check whether the other datasets a vet test reads are available.
+
+    Each must be part of the run and have succeeded in it: every step kind it runs
+    has a record of success in its ``test_state.json``.
+
+    Parameters
+    ----------
+    dataset : pypeit_test.config.Dataset
+        The test's dataset.
+    names : list of str
+        The other datasets.
+    redux_out : pathlib.Path
+        The run's output directory.
+    run_datasets : list of str or None
+        The datasets in the run; None if every dataset counts as part of it.
+
+    Returns
+    -------
+    list of str
+        One line per dataset that isn't available; empty if all are.
+    """
+    problems = []
+    for name in names:
+        if run_datasets is not None and name not in run_datasets:
+            problems.append(f'{name} is not part of this pypeit_test run')
+            continue
+        other = load_dataset(paths.datasets_dir() / name / 'dataset.toml')
+        kinds = sorted({step.kind for step in other.steps})
+        failed = step_problems(other, kinds, redux_out / other.instrument / other.setup)
+        if len(failed) > 0:
+            problems.append(f'{name} did not succeed: ' + '; '.join(failed))
+    return problems
+
+
 def pytest_runtest_setup(item):
     """
     Fail a vet test without ``--redux_out``, and skip one whose required steps did not
+    succeed, or that reads another dataset that isn't part of the run or didn't
     succeed.
     """
     dataset_file = find_dataset_file(item.path)
@@ -505,6 +615,8 @@ def pytest_runtest_setup(item):
     if kind != 'vet':
         if marker is not None:
             pytest.fail(f'{item.nodeid}: requires_steps applies only to vet tests')
+        if item.get_closest_marker('requires_datasets') is not None:
+            pytest.fail(f'{item.nodeid}: requires_datasets applies only to vet tests')
         return
     if item.config.getoption('redux_out') is None:
         pytest.fail(f'{item.nodeid}: vet tests need --redux_out')
@@ -521,10 +633,22 @@ def pytest_runtest_setup(item):
             f'{item.nodeid}: requires_steps names step kind(s) {", ".join(missing)}, '
             f'which {dataset.name} does not run'
         )
+    names = required_datasets(item)
+    undeclared = [name for name in names if name not in dataset.depends_on]
+    if len(undeclared) > 0:
+        pytest.fail(
+            f'{item.nodeid}: requires_datasets names {", ".join(undeclared)}, which '
+            f'{dataset.name} does not list in depends_on'
+        )
     redux_out = Path(item.config.getoption('redux_out')).absolute()
     problems = step_problems(dataset, kinds, redux_out / dataset.instrument / dataset.setup)
     if len(problems) > 0:
         pytest.skip(f'{dataset.name}: ' + '; '.join(problems))
+    option = item.config.getoption('run_datasets')
+    run_datasets = None if option is None else [n for n in option.split(',') if n != '']
+    problems = unavailable_datasets(dataset, names, redux_out, run_datasets)
+    if len(problems) > 0:
+        pytest.skip(f'{dataset.name}: the test reads other datasets: ' + '; '.join(problems))
 
 
 @pytest.fixture
@@ -543,10 +667,11 @@ def dataset(request, tmp_path):
             f'{request.path} is not in a dataset directory (no dataset.toml above it)'
         )
     redux_out = request.config.getoption('redux_out')
+    marker = request.node.get_closest_marker('requires_datasets')
     context = DatasetContext(
         config=load_dataset(dataset_file),
         redux_out=None if redux_out is None else Path(redux_out).absolute(),
-        scratch=tmp_path
+        scratch=tmp_path, dependencies=() if marker is None else tuple(marker.args)
     )
     kind = dataset_test_kind(request.path, dataset_file)
     if kind == 'unit' and not context.raw_dir.is_dir():

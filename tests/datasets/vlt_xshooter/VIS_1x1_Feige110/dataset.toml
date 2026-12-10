@@ -3,6 +3,7 @@
 instrument = "vlt_xshooter"
 setup = "VIS_1x1_Feige110"
 development_test = true
+depends_on = ["vlt_xshooter/NIR_Feige110", "vlt_xshooter/NIR_LTT3218", "vlt_xshooter/VIS_1x1_LTT3218"]
 
 [[reduce]]
 pypeit_file = "vlt_xshooter_vis_1x1_feige110.pypeit"

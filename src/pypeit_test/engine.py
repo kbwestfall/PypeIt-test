@@ -13,7 +13,10 @@ A run (:func:`run`) goes through these stages:
 4. **Schedule** each plan as one job on a pool of ``-t`` workers, slowest first
    (:mod:`pypeit_test.timings`).  A job runs the dataset's ``unit/`` tests, its steps,
    and its ``vet/`` tests.  A step whose required steps did not succeed is skipped.
-   Each step's result is recorded in ``<workdir>/test_state.json``.
+   Each step's result is recorded in ``<workdir>/test_state.json``.  A dataset that
+   depends on others (``depends_on``) is scheduled after those in the run, and its
+   ``vet/`` tests wait until they finish; a test that reads a dataset not in the run
+   is skipped (:func:`order_for_dependencies`).
 5. **Report**: the text report, the performance CSV, the updated ``timings.json`` and
    its comparison with the authoritative copy, and the coverage report.  The exit
    status counts the failed steps and the failed pytest tests.
@@ -315,7 +318,7 @@ class TestPlan:
         """
         return {
             'name': self.dataset.name, 'development_test': self.dataset.development_test,
-            'raw': self.dataset.raw,
+            'raw': self.dataset.raw, 'depends_on': self.dataset.depends_on,
             'needs_raw': self.needs_raw(), 'workdir': str(self.context.workdir),
             'steps': [
                 {
@@ -541,6 +544,8 @@ class PytestResult:
         The counts read from the JUnit XML file.
     failed : list of str
         The ids of the failed tests.
+    skipped_tests : list
+        ``[id, reason]`` for each skipped test.
     junit, log_file : str
         The JUnit XML file and the file with pytest's console output.
     start, end : datetime.datetime
@@ -556,6 +561,7 @@ class PytestResult:
     errors: int = 0
     skipped: int = 0
     failed: list = dataclasses.field(default_factory=list)
+    skipped_tests: list = dataclasses.field(default_factory=list)
     junit: str = ''
     log_file: str = ''
     start: datetime.datetime | None = None
@@ -608,11 +614,15 @@ def read_junit(path):
     Returns
     -------
     dict
-        ``tests``, ``failures``, ``errors``, ``skipped`` and ``failed`` (the ids,
-        ``<classname>::<name>``, of the tests with a failure or error).  The counts
-        are zero if the file doesn't exist.
+        ``tests``, ``failures``, ``errors``, ``skipped``, ``failed`` (the ids,
+        ``<classname>::<name>``, of the tests with a failure or error) and
+        ``skipped_tests`` (``[id, reason]`` for each skipped test).  The counts are
+        zero if the file doesn't exist.
     """
-    counts = {'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0, 'failed': []}
+    counts = {
+        'tests': 0, 'failures': 0, 'errors': 0, 'skipped': 0, 'failed': [],
+        'skipped_tests': []
+    }
     if not path.is_file():
         return counts
     root = ElementTree.parse(path).getroot()
@@ -621,14 +631,18 @@ def read_junit(path):
         for key in ['tests', 'failures', 'errors', 'skipped']:
             counts[key] += int(suite.get(key, '0'))
         for case in suite.iter('testcase'):
+            test_id = f'{case.get("classname")}::{case.get("name")}'
             if case.find('failure') is not None or case.find('error') is not None:
-                counts['failed'].append(f'{case.get("classname")}::{case.get("name")}')
+                counts['failed'].append(test_id)
+            skipped = case.find('skipped')
+            if skipped is not None:
+                counts['skipped_tests'].append([test_id, skipped.get('message', '')])
     return counts
 
 
 def run_pytest(
-    name, test_path, junit, log_file, cwd, redux_out=None, kinds=None, coverage=False,
-    show_warnings=False
+    name, test_path, junit, log_file, cwd, redux_out=None, kinds=None, run_datasets=None,
+    coverage=False, show_warnings=False
 ):
     """
     Run pytest on a directory, writing its results to a JUnit XML file.
@@ -650,6 +664,9 @@ def run_pytest(
     kinds : list of str, optional
         Passed as ``--steps``: select only the vet tests that depend on these step
         kinds.
+    run_datasets : list of str, optional
+        Passed as ``--run_datasets``: the datasets in the run, of those the vet tests
+        may read.
     coverage : bool, optional
         Run pytest under ``coverage``.
     show_warnings : bool, optional
@@ -664,7 +681,8 @@ def run_pytest(
     if coverage:
         argv += ['coverage', 'run'] + steps.coverage_options() + ['-m']
     argv += [
-        'pytest', str(test_path), '-v', '-p', 'no:cacheprovider', f'--junitxml={junit}'
+        'pytest', str(test_path), '-v', '-rs', '-p', 'no:cacheprovider',
+        f'--junitxml={junit}'
     ]
     if not show_warnings:
         argv.append('--disable-warnings')
@@ -672,6 +690,8 @@ def run_pytest(
         argv += ['--redux_out', str(redux_out)]
     if kinds is not None:
         argv += ['--steps', ','.join(kinds)]
+    if run_datasets is not None:
+        argv.append(f'--run_datasets={",".join(run_datasets)}')
     junit.unlink(missing_ok=True)
     log_file.parent.mkdir(parents=True, exist_ok=True)
     cwd.mkdir(parents=True, exist_ok=True)
@@ -810,8 +830,11 @@ class Reporter:
         """
         with self.lock:
             message = f'pytest {result.name}: {result.summary()}'
+            skipped = [f'    SKIPPED {t}: {reason}' for t, reason in result.skipped_tests]
             if result.num_failed > 0:
-                log.error('\n'.join([message] + [f'    {t}' for t in result.failed]))
+                log.error('\n'.join([message] + [f'    {t}' for t in result.failed] + skipped))
+            elif len(skipped) > 0:
+                log.warning('\n'.join([message] + skipped))
             else:
                 log.info(message)
 
@@ -833,7 +856,7 @@ def _skipped_result(step, message):
     )
 
 
-def run_dataset(plan, reporter, reuse=False, show_warnings=False):
+def run_dataset(plan, reporter, reuse=False, show_warnings=False, dependencies=None):
     """
     Run one dataset's job: its unit tests, its steps, and its vet tests.
 
@@ -848,12 +871,17 @@ def run_dataset(plan, reporter, reuse=False, show_warnings=False):
         (see :func:`_reusable`).
     show_warnings : bool, optional
         Show warnings in the pytest output.
+    dependencies : dict, optional
+        Maps the name of each dataset in the run that this one depends on to a
+        :class:`threading.Event` set when its job finishes.  The vet tests wait for
+        them, and are told which datasets are in the run.
 
     Returns
     -------
     DatasetResult
         The outcome.
     """
+    dependencies = {} if dependencies is None else dependencies
     context = plan.context
     result = DatasetResult(plan=plan)
     workdir = context.workdir
@@ -906,9 +934,15 @@ def run_dataset(plan, reporter, reuse=False, show_warnings=False):
         reporter.step_done(plan, step_result)
 
     if plan.vet_dir is not None:
+        waiting = [name for name, event in dependencies.items() if not event.is_set()]
+        if len(waiting) > 0:
+            log.info(f'{plan.name}: the vet tests wait for {", ".join(waiting)}')
+        for event in dependencies.values():
+            event.wait()
         result.vet = run_pytest(
             f'{plan.dataset.name} vet', plan.vet_dir, pytest_dir / 'vet.xml',
             pytest_dir / 'vet.log', workdir, redux_out=context.redux_out, kinds=plan.kinds,
+            run_datasets=None if len(plan.dataset.depends_on) == 0 else sorted(dependencies),
             coverage=context.coverage, show_warnings=show_warnings
         )
         state.record_pytest('vet', result.vet)
@@ -1100,6 +1134,9 @@ def report_lines(run, detailed=True):
             if pytest_result is not None:
                 lines.append(f'  pytest {pytest_result.name}: {pytest_result.summary()}')
                 lines += [f'      FAILED {t}' for t in pytest_result.failed]
+                lines += [
+                    f'      SKIPPED {t}: {reason}' for t, reason in pytest_result.skipped_tests
+                ]
         for r in result.steps:
             if not detailed and r.status != 'failed':
                 continue
@@ -1341,6 +1378,8 @@ def plan_command(pargs):
         print(f'Global pytest runs: {", ".join(k["name"] for k in global_runs)}')
     for plan in plans:
         print(f'\n{plan.name}  (raw data: {plan.dataset.raw})')
+        if len(plan.dataset.depends_on) > 0:
+            print(f'    depends on: {", ".join(plan.dataset.depends_on)}')
         if plan.unit_dir is not None:
             print(f'    unit tests: {plan.unit_dir}')
         for step in plan.steps:
@@ -1356,15 +1395,56 @@ def plan_command(pargs):
     return 0
 
 
-def _run_job(plan, reporter, reuse, show_warnings):
+def order_for_dependencies(plans):
     """
-    Run one dataset's job, recording an unexpected exception as a job error.
+    Order plans so that each comes after the plans of the datasets it depends on.
+
+    The order is otherwise kept: a plan moves only as far down as it must.  Because
+    the pool starts the jobs in this order, every dataset a job waits for has already
+    started, so the waits can't deadlock.
+
+    Parameters
+    ----------
+    plans : list of TestPlan
+        The plans, in their preferred order.
+
+    Returns
+    -------
+    list of TestPlan
+        The plans, reordered.
+    """
+    names = {plan.dataset.name for plan in plans}
+    ordered = []
+    placed = set()
+    pending = list(plans)
+    while len(pending) > 0:
+        for i, plan in enumerate(pending):
+            if all(d in placed or d not in names for d in plan.dataset.depends_on):
+                ordered.append(pending.pop(i))
+                placed.add(plan.dataset.name)
+                break
+        else:
+            # A cycle; config.dependency_problems rejects these, so keep the rest as is
+            ordered += pending
+            break
+    return ordered
+
+
+def _run_job(plan, reporter, reuse, show_warnings, finished, dependencies):
+    """
+    Run one dataset's job, recording an unexpected exception as a job error, and set
+    the ``finished`` event when it ends.
     """
     try:
-        return run_dataset(plan, reporter, reuse=reuse, show_warnings=show_warnings)
+        return run_dataset(
+            plan, reporter, reuse=reuse, show_warnings=show_warnings,
+            dependencies=dependencies
+        )
     except Exception:
         log.error(f'{plan.name}: exception in the job:\n{traceback.format_exc()}')
         return DatasetResult(plan=plan, errors=[f'Exception: {traceback.format_exc()}'])
+    finally:
+        finished.set()
 
 
 def run(pargs):
@@ -1405,7 +1485,9 @@ def run(pargs):
 
     reference = timings.load(timings.authoritative_file())
     ranked = timings.order([plan.dataset.name for plan in plans], reference)
-    plans = sorted(plans, key=lambda plan: ranked.index(plan.dataset.name))
+    plans = order_for_dependencies(
+        sorted(plans, key=lambda plan: ranked.index(plan.dataset.name))
+    )
     coverage = pargs.coverage is not None
     if coverage:
         for path in outputdir.rglob('.coverage*'):
@@ -1424,9 +1506,14 @@ def run(pargs):
         run_result.pytest.append(run_pytest(**kwargs))
         reporter.pytest_done(run_result.pytest[-1])
 
+    finished = {plan.dataset.name: threading.Event() for plan in plans}
     with concurrent.futures.ThreadPoolExecutor(max_workers=pargs.threads) as pool:
         futures = [
-            pool.submit(_run_job, plan, reporter, pargs.reuse, pargs.show_warnings)
+            pool.submit(
+                _run_job, plan, reporter, pargs.reuse, pargs.show_warnings,
+                finished[plan.dataset.name],
+                {d: finished[d] for d in plan.dataset.depends_on if d in finished}
+            )
             for plan in plans
         ]
         results = [future.result() for future in futures]

@@ -107,8 +107,9 @@ listing must match the current output of `pypeit_test -h`.
   - `timings.py` — `timings.json` and `pypeit_test timings`.
   - `plugin.py` — the pytest plugin for the tests in the dataset directories, loaded
     by `tests/conftest.py`: the `dataset` fixture (a `DatasetContext`), the
-    `--redux_out` and `--steps` options, the `requires_steps` marker, and the rule
-    that `vet` directories are collected only with `--redux_out`.
+    `--redux_out`, `--steps` and `--run_datasets` options, the `requires_steps` and
+    `requires_datasets` markers, and the rule that `vet` directories are collected
+    only with `--redux_out`.
   - `helpers/` — logic shared by the tests of more than one dataset, by topic
     (`images.py`, `setups.py`, `quicklook.py`, `step_by_step.py`, `wavecalib.py`,
     `echelle.py`, `slitmask.py`, `flexure.py`, `ncpu.py`, …).  Each helper module has a harness
@@ -242,7 +243,12 @@ with these exceptions:
   its raw data, its products (looked up with `find_one`/`find_all`/`product`, by
   pattern, never by index into a glob or by a time-stamped name), and its scratch
   directory, which is where they write anything.  A vet file names the steps it checks
-  with `requires_steps`.  See `tests/templates/README.rst`.
+  with `requires_steps`.  The one exception: a vet test may read the products of
+  datasets its dataset lists in `depends_on` (generated from the registry's
+  `_dataset_dependencies`), naming them with `requires_datasets` and reaching them
+  through `dataset.dependency(name)`; it runs only when they are part of the same run
+  and succeeded, and is skipped otherwise.  It never writes into their products.  See
+  `tests/templates/README.rst`.
 - **Moving a test** into a dataset directory: give it the conventional topic file
   name, put logic used by more than one dataset in `src/pypeit_test/helpers/` (with
   harness tests), remove it from `tests/unit/` or `tests/vet/` (keeping the other

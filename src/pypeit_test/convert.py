@@ -293,7 +293,7 @@ def _toml_value(value):
     raise TypeError(f'Cannot write {type(value).__name__} as TOML')
 
 
-def dataset_toml(instrument, setup, raw, steps):
+def dataset_toml(instrument, setup, raw, steps, depends_on=None):
     """
     Write a generated ``dataset.toml``.
 
@@ -309,6 +309,8 @@ def dataset_toml(instrument, setup, raw, steps):
         The raw-data directory, relative to ``RAW_DATA``.
     steps : list of config.Step
         The steps, in order.
+    depends_on : list of str, optional
+        The datasets whose products the vet tests read.
 
     Returns
     -------
@@ -322,6 +324,8 @@ def dataset_toml(instrument, setup, raw, steps):
     if raw != f'{instrument}/{setup}':
         lines.append(f'raw = {_toml_value(raw)}')
     lines.append('development_test = true')
+    if depends_on is not None and len(depends_on) > 0:
+        lines.append(f'depends_on = {_toml_value(depends_on)}')
     for step in steps:
         lines += ['', f'[[{step.kind}]]']
         for f in dataclasses.fields(step):
@@ -449,6 +453,7 @@ def convert(registry=None, move_files=True):
     ConversionReport
         What was done, and the problems found.
     """
+    registry_module = default_registry if registry is None else registry
     datasets, ignored = registry_datasets(registry)
     report = ConversionReport(ignored=ignored)
     use_git = _in_git(paths.root_dir())
@@ -478,7 +483,10 @@ def convert(registry=None, move_files=True):
         if toml_file.is_file() and not _is_generated(toml_file):
             report.hand_written.append(toml_file)
             continue
-        text = dataset_toml(instrument, setup, raw, steps)
+        text = dataset_toml(
+            instrument, setup, raw, steps,
+            depends_on=registry_module.dataset_dependencies(instrument, setup)
+        )
         if not toml_file.is_file() or toml_file.read_text() != text:
             toml_file.write_text(text)
             report.written.append(toml_file)
@@ -529,6 +537,7 @@ def check_equivalence(registry=None):
         if the two agree.  Datasets that are hand-written and not in the registry are
         not compared.
     """
+    registry_module = default_registry if registry is None else registry
     datasets, _ = registry_datasets(registry)
     loaded, problems = config.load_datasets()
     by_name = {(d.instrument, d.setup): d for d in loaded}
@@ -542,6 +551,11 @@ def check_equivalence(registry=None):
             problems.append(f'{name}: raw is "{dataset.raw}", the registry gives "{raw}"')
         if not dataset.development_test:
             problems.append(f'{name}: development_test is not true, but the registry runs it')
+        depends_on = registry_module.dataset_dependencies(instrument, setup)
+        if dataset.depends_on != depends_on:
+            problems.append(
+                f'{name}: depends_on is {dataset.depends_on}, the registry gives {depends_on}'
+            )
         if dataset.steps != steps and _same_steps_reordered(dataset.steps, steps):
             problems.append(
                 f'{name}: the same steps as the registry, in a different order.  The '

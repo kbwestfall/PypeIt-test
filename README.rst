@@ -186,6 +186,15 @@ marker, e.g. ``pytestmark = pytest.mark.requires_steps('sensfunc', 'flux')``; a 
 without one checks the reduction (``reduce``).  ``--steps flux`` selects only the vet
 tests that depend on the named step kinds.
 
+A few vet tests also read the products of other datasets, e.g. to flux and coadd the
+VIS and NIR arms of X-Shooter together.  Their dataset lists those datasets in
+``depends_on`` in its ``dataset.toml``, and each such test names the ones it reads with
+``@pytest.mark.requires_datasets(...)``.  The new engine runs the dataset's vet tests
+after those datasets finish.  Such a test runs only if every dataset it reads is part of
+the same ``pypeit_test`` run and succeeded in it; otherwise it is skipped, and the
+report and the log give the reason.  So ``-s vlt_xshooter/VIS_2x1`` alone skips the
+VIS+NIR test; select its datasets too, e.g. ``-i vlt_xshooter``, to run it.
+
 The tests of a dataset use its ``dataset`` fixture, which gives them their dataset's
 raw-data and output directories, file lookups that fail clearly when the wrong number of
 files match, and a scratch directory for anything they write.  See

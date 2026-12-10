@@ -321,3 +321,124 @@ def test_find_dataset_file(tmp_path):
         'a file directly in the dataset directory is neither unit nor vet'
     )
     assert plugin.find_dataset_file(tmp_path) is None, 'no dataset.toml above'
+
+
+def _add_dependency(checkout, statuses):
+    """
+    Add a second dataset, ``shane_kast_red/other``, that the fake dataset depends on,
+    with a ``test_state.json`` of the given ``(label, kind, status)`` steps (none if
+    None), and a product.
+    """
+    other = checkout['root'] / 'tests' / 'datasets' / 'shane_kast_red' / 'other'
+    other.mkdir(parents=True)
+    (other / 'a.pypeit').write_text('x')
+    (other / 'dataset.toml').write_text(
+        'instrument = "shane_kast_red"\nsetup = "other"\n\n'
+        '[[reduce]]\npypeit_file = "a.pypeit"\n'
+    )
+    toml_file = checkout['dataset'] / 'dataset.toml'
+    toml_file.write_text(
+        toml_file.read_text().replace(
+            'development_test = true\n',
+            'development_test = true\ndepends_on = ["shane_kast_red/other"]\n'
+        )
+    )
+    workdir = checkout['redux_out'] / 'shane_kast_red' / 'other'
+    _touch(workdir / 'Science' / 'spec1d_r1.fits')
+    if statuses is not None:
+        data = {
+            'dataset': 'shane_kast_red/other',
+            'steps': {
+                label: {'label': label, 'kind': kind, 'status': status}
+                for label, kind, status in statuses
+            }
+        }
+        (workdir / 'test_state.json').write_text(json.dumps(data))
+
+
+DEPENDENT_TESTS = '''
+    import pytest
+    from pypeit_test.plugin import DatasetPathError
+
+    @pytest.mark.requires_datasets('shane_kast_red/other')
+    def test_reads_other(dataset):
+        other = dataset.dependency('shane_kast_red/other')
+        assert other.find_one('Science/spec1d_*.fits').name == 'spec1d_r1.fits', 'product'
+        assert other.scratch == dataset.scratch, 'the scratch directory is shared'
+
+    def test_own_only(dataset):
+        with pytest.raises(DatasetPathError, match="marker doesn't name it"):
+            dataset.dependency('shane_kast_red/other')
+'''
+
+
+def test_requires_datasets(checkout, pytester):
+    _write_state(
+        checkout, [('pypeit_setup', 'pypeit_setup', 'passed'), ('reduce', 'reduce', 'passed')]
+    )
+    _add_dependency(checkout, [('reduce', 'reduce', 'passed')])
+    _write_test(checkout, 'vet', 'test_dependent.py', DEPENDENT_TESTS)
+    args = ['tests', '-rs', '--redux_out', str(checkout['redux_out'])]
+
+    # Without --run_datasets, every dataset counts as part of the run
+    pytester.runpytest(*args).assert_outcomes(passed=2)
+    # Part of the run
+    pytester.runpytest(*args, '--run_datasets=shane_kast_red/other').assert_outcomes(passed=2)
+    # Not part of the run
+    result = pytester.runpytest(*args, '--run_datasets=')
+    result.assert_outcomes(passed=1, skipped=1)
+    result.stdout.fnmatch_lines([
+        '*shane_kast_blue/fake: the test reads other datasets: shane_kast_red/other is not '
+        'part of this pypeit_test run*'
+    ])
+
+
+def test_requires_datasets_failed(checkout, pytester):
+    _write_state(
+        checkout, [('pypeit_setup', 'pypeit_setup', 'passed'), ('reduce', 'reduce', 'passed')]
+    )
+    _add_dependency(checkout, [('reduce', 'reduce', 'failed')])
+    _write_test(checkout, 'vet', 'test_dependent.py', DEPENDENT_TESTS)
+    result = pytester.runpytest('tests', '-rs', '--redux_out', str(checkout['redux_out']))
+    result.assert_outcomes(passed=1, skipped=1)
+    result.stdout.fnmatch_lines([
+        '*shane_kast_red/other did not succeed: step(s) reduce did not succeed*'
+    ])
+
+
+def test_requires_datasets_not_run(checkout, pytester):
+    _write_state(
+        checkout, [('pypeit_setup', 'pypeit_setup', 'passed'), ('reduce', 'reduce', 'passed')]
+    )
+    _add_dependency(checkout, None)
+    _write_test(checkout, 'vet', 'test_dependent.py', DEPENDENT_TESTS)
+    result = pytester.runpytest('tests', '-rs', '--redux_out', str(checkout['redux_out']))
+    result.assert_outcomes(passed=1, skipped=1)
+    result.stdout.fnmatch_lines(['*shane_kast_red/other did not succeed: no *test_state.json*'])
+
+
+def test_requires_datasets_misuse(checkout, pytester):
+    _write_state(
+        checkout, [('pypeit_setup', 'pypeit_setup', 'passed'), ('reduce', 'reduce', 'passed')]
+    )
+    _write_test(checkout, 'vet', 'test_undeclared.py', '''
+        import pytest
+
+        @pytest.mark.requires_datasets('shane_kast_red/other')
+        def test_undeclared():
+            pass
+    ''')
+    _write_test(checkout, 'unit', 'test_unit_mark.py', '''
+        import pytest
+
+        @pytest.mark.requires_datasets('shane_kast_red/other')
+        def test_unit_mark():
+            pass
+    ''')
+    result = pytester.runpytest('tests', '--redux_out', str(checkout['redux_out']))
+    result.assert_outcomes(errors=2)
+    result.stdout.fnmatch_lines([
+        '*requires_datasets names shane_kast_red/other, which shane_kast_blue/fake does not '
+        'list in depends_on*'
+    ])
+    result.stdout.fnmatch_lines(['*requires_datasets applies only to vet tests*'])

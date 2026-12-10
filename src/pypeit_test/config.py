@@ -23,6 +23,11 @@ tables, ``[[kind]]``, with one table per step; e.g.
 The steps run in a fixed order of their kinds (that of :func:`step_classes`), and
 steps of the same kind in the order they appear in the file.
 
+A dataset whose vet tests read the products of other datasets names them with
+``depends_on``, e.g. ``depends_on = ["vlt_xshooter/NIR"]``: the dataset's vet tests
+run after those datasets finish, and a test that reads one of them is skipped unless
+it was part of the same run and succeeded (see :mod:`pypeit_test.plugin`).
+
 Only datasets with ``development_test = true`` are part of the development tests,
 i.e. selected by a full run, an instrument, or a bare setup name; the others run only
 when named as ``<instrument>/<setup>``.  A directory without a ``dataset.toml`` is not
@@ -445,6 +450,8 @@ class Dataset:
         The steps, in the order they run.
     development_test : bool, optional
         The dataset is part of the development tests.
+    depends_on : list of str, optional
+        The datasets, ``<instrument>/<setup>``, whose products the vet tests read.
     """
     instrument: str
     setup: str
@@ -453,6 +460,7 @@ class Dataset:
     tags: list[str]
     steps: list[Step]
     development_test: bool = False
+    depends_on: list[str] = dataclasses.field(default_factory=list)
 
     @property
     def name(self):
@@ -743,7 +751,8 @@ def load_dataset(path):
     classes = step_classes()
     errors = []
     top_level = {
-        'instrument': str, 'setup': str, 'raw': str, 'tags': list[str], 'development_test': bool
+        'instrument': str, 'setup': str, 'raw': str, 'tags': list[str],
+        'development_test': bool, 'depends_on': list[str]
     }
     for key in sorted(set(data) - set(top_level) - set(classes)):
         errors.append(f'{path}: unknown key or step kind "{key}"')
@@ -766,6 +775,15 @@ def load_dataset(path):
     if PurePosixPath(raw).is_absolute() or '..' in PurePosixPath(raw).parts:
         errors.append(f'{path}: "raw" must be a path relative to RAW_DATA, not "{raw}"')
 
+    depends_on = data.get('depends_on', [])
+    for name in depends_on:
+        if len(name.split('/')) != 2 or '' in name.split('/'):
+            errors.append(f'{path}: depends_on: "{name}" must be <instrument>/<setup>')
+        elif name == f'{instrument}/{setup}':
+            errors.append(f'{path}: depends_on: a dataset can\'t depend on itself')
+    if len(set(depends_on)) != len(depends_on):
+        errors.append(f'{path}: depends_on names a dataset more than once')
+
     steps = []
     for kind, cls in classes.items():
         if kind not in data:
@@ -782,10 +800,12 @@ def load_dataset(path):
     dataset = Dataset(
         instrument=instrument, setup=setup, directory=directory, raw=raw,
         tags=data.get('tags', []), steps=steps,
-        development_test=data.get('development_test', False)
+        development_test=data.get('development_test', False), depends_on=depends_on
     )
     if len(errors) == 0:
         _check_steps(dataset, errors)
+        if len(depends_on) > 0 and not any(step.kind == 'reduce' for step in steps):
+            errors.append(f'{path}: depends_on needs a [[reduce]]: only vet tests use it')
     if len(errors) > 0:
         raise ConfigError(errors)
     return dataset
@@ -819,7 +839,57 @@ def load_datasets(root=None):
             datasets.append(load_dataset(toml_file))
         except ConfigError as e:
             errors += e.errors
-    return datasets, errors
+    return datasets, errors + dependency_problems(datasets)
+
+
+def _dependency_cycle(name, depends_on, path):
+    """
+    Return a cycle of ``depends_on`` reachable from a dataset, as a list of names that
+    starts and ends with the same dataset, or None if there is none.
+
+    ``depends_on`` maps each dataset's name to the names it depends on, and ``path`` is
+    the chain of names that led to ``name``.
+    """
+    if name in path:
+        return path[path.index(name):] + [name]
+    for other in depends_on.get(name, []):
+        cycle = _dependency_cycle(other, depends_on, path + [name])
+        if cycle is not None:
+            return cycle
+    return None
+
+
+def dependency_problems(datasets):
+    """
+    Check the ``depends_on`` of a set of datasets: each name must be one of the
+    datasets, and the dependencies must not form a cycle.
+
+    Parameters
+    ----------
+    datasets : list of Dataset
+        The datasets.
+
+    Returns
+    -------
+    list of str
+        The problems found.
+    """
+    depends_on = {d.name: d.depends_on for d in datasets}
+    problems = []
+    for dataset in datasets:
+        unknown = [name for name in dataset.depends_on if name not in depends_on]
+        if len(unknown) > 0:
+            problems.append(
+                f'{dataset.directory / "dataset.toml"}: depends_on names unknown '
+                f'dataset(s) {", ".join(unknown)}'
+            )
+    reported = set()
+    for dataset in datasets:
+        cycle = _dependency_cycle(dataset.name, depends_on, [])
+        if cycle is not None and frozenset(cycle) not in reported:
+            reported.add(frozenset(cycle))
+            problems.append(f'depends_on forms a cycle: {" -> ".join(cycle)}')
+    return problems
 
 
 def directories_without_config(root=None):

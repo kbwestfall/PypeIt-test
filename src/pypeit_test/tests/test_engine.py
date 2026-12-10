@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import sys
 import textwrap
+from types import SimpleNamespace
 
 import pytest
 
@@ -563,6 +564,71 @@ def test_steps_select_vet_tests(suite, monkeypatch):
     )
 
 
+def _plan_stub(name, depends_on=()):
+    """
+    A stand-in for a TestPlan, with only what order_for_dependencies reads.
+    """
+    return SimpleNamespace(dataset=SimpleNamespace(name=name, depends_on=list(depends_on)))
+
+
+def test_order_for_dependencies():
+    plans = [
+        _plan_stub('a', ['c']), _plan_stub('b'), _plan_stub('c', ['d']), _plan_stub('d'),
+        _plan_stub('e', ['not/in/run'])
+    ]
+    ordered = [p.dataset.name for p in engine.order_for_dependencies(plans)]
+    assert ordered == ['b', 'd', 'c', 'a', 'e'], (
+        'each plan should follow the plans it depends on, and otherwise keep its place'
+    )
+
+
+def test_dependent_vet_tests(suite, monkeypatch):
+    # The real plugin, as loaded by tests/conftest.py of a checkout
+    _write(suite['root'] / 'pytest.ini', '[pytest]\naddopts = --import-mode=importlib\n')
+    _write(suite['root'] / 'tests' / 'conftest.py', "pytest_plugins = ['pypeit_test.plugin']\n")
+    dataset_dir = suite['root'] / 'tests' / 'datasets' / 'inst_a' / 'setup2'
+    toml = dataset_dir / 'dataset.toml'
+    toml.write_text(toml.read_text().replace(
+        'development_test = true\n', 'development_test = true\ndepends_on = ["inst_b/setup1"]\n'
+    ))
+    _write(dataset_dir / 'vet' / 'test_other.py', textwrap.dedent('''\
+        import pytest
+
+        @pytest.mark.requires_datasets('inst_b/setup1')
+        def test_reads_other(dataset):
+            dataset.dependency('inst_b/setup1').find_one('inst_b_setup1.pypeit')
+
+        def test_own(dataset):
+            pass
+    '''))
+    report = suite['out'] / 'report.txt'
+    args = ['reduce', 'vet', '--engine', 'new', '-o', suite['out'], '-r', report, '-t', 2]
+
+    # With the dataset it depends on, which is scheduled first
+    assert _run(monkeypatch, *args, '-s', 'inst_a/setup2', 'inst_b/setup1') == 0, (
+        'the run with both datasets should pass'
+    )
+    state = json.loads((suite['out'] / 'inst_a' / 'setup2' / 'test_state.json').read_text())
+    other = json.loads((suite['out'] / 'inst_b' / 'setup1' / 'test_state.json').read_text())
+    assert state['pytest']['vet']['tests'] == 2 and state['pytest']['vet']['skipped'] == 0, (
+        'both vet tests should run'
+    )
+    assert state['pytest']['vet']['start'] > other['steps']['reduce']['end'], (
+        'the vet tests should wait for the dataset they read'
+    )
+
+    # Without it
+    assert _run(monkeypatch, *args, '-s', 'inst_a/setup2') == 0, (
+        'a skipped test is not a failure'
+    )
+    state = json.loads((suite['out'] / 'inst_a' / 'setup2' / 'test_state.json').read_text())
+    assert state['pytest']['vet']['skipped'] == 1, 'the test reading inst_b/setup1 is skipped'
+    text = report.read_text()
+    assert 'SKIPPED' in text and 'inst_b/setup1 is not part of this pypeit_test run' in text, (
+        'the report should give the reason for the skipped test'
+    )
+
+
 def test_plan_with_steps_has_no_unit_tests(suite):
     dataset_dir = suite['root'] / 'tests' / 'datasets' / 'inst_a' / 'setup1'
     (dataset_dir / 'unit').mkdir()
@@ -691,8 +757,10 @@ def test_read_junit(tmp_path):
         </testsuite></testsuites>
     '''))
     counts = engine.read_junit(junit)
-    assert counts == {'tests': 4, 'failures': 1, 'errors': 1, 'skipped': 1,
-                      'failed': ['m::bad', 'm::err']}, 'the counts and failed ids should be read'
+    assert counts == {
+        'tests': 4, 'failures': 1, 'errors': 1, 'skipped': 1, 'failed': ['m::bad', 'm::err'],
+        'skipped_tests': [['m::skip', 'x']]
+    }, 'the counts, the failed ids, and the skipped ids and reasons should be read'
     result = engine.PytestResult(name='x', returncode=1, **counts)
     assert result.num_failed == 2, 'failures and errors should both count'
     assert engine.PytestResult(name='x', returncode=5).num_failed == 1, (

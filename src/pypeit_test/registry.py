@@ -79,6 +79,10 @@ Attributes:
                             _quick_look:        Test setups that run quick look script. The actual script run is chosen
                                                 based on the instrument.
 
+    _dataset_dependencies:   The datasets whose vet tests read the products of other datasets
+                             (dataset.toml's depends_on); used only by the new engine.  See
+                             dataset_dependencies.
+
 """
 
 from . import pypeit_tests
@@ -569,6 +573,36 @@ all_tests = [{'factory': pypeit_tests.PypeItSetupTest,
               'type':    TestPhase.QL,
               'setups':  _quick_look},
              ]
+
+
+# Datasets whose vet tests read the products of other datasets (dataset.toml's
+# depends_on).  Used only by the new engine.
+_dataset_dependencies = {
+    'vlt_xshooter': {
+        # Fluxing and coadding the VIS and NIR arms
+        'VIS_2x1': ['vlt_xshooter/NIR', 'vlt_xshooter/NIR_Feige110',
+                    'vlt_xshooter/VIS_1x1_Feige110'],
+        # Fluxing each standard with the other's sensitivity functions
+        'VIS_1x1_Feige110': ['vlt_xshooter/NIR_Feige110', 'vlt_xshooter/NIR_LTT3218',
+                             'vlt_xshooter/VIS_1x1_LTT3218']},
+}
+
+
+def dataset_dependencies(instrument, setup):
+    """
+    Return the datasets whose products a dataset's vet tests read.
+
+    Parameters
+    ----------
+    instrument, setup : str
+        The dataset, as in ``all_setups``.
+
+    Returns
+    -------
+    list of str
+        The datasets, ``<instrument>/<setup>``; empty for most datasets.
+    """
+    return list(_dataset_dependencies.get(instrument, {}).get(setup, []))
 
 
 def raw_dir_name(instrument):
