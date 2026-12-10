@@ -57,7 +57,7 @@ Abbreviated `kb/` below.
 | `vet/test_scripts.py::test_view_fits_proc_fail` | `kb/vet/test_scripts.py::test_view_fits_proc_fail` | |
 | `vet/test_scripts.py::test_chk_flat` | `kb/vet/test_scripts.py::test_chk_flat` | |
 | `vet/test_scripts.py::test_chk_wavecalib` | `kb/vet/test_scripts.py::test_chk_wavecalib` | |
-| `vet/test_scripts.py::test_identify` | `kb/vet/test_scripts.py::test_identify` | scratch |
+| `vet/test_scripts.py::test_identify` | `kb/vet/test_scripts.py::test_identify` | scratch; `xfail` on macOS, where `auto_id` fails (the old test too); passes on Linux |
 | `vet/test_scripts.py::test_compare_sky` | `kb/vet/test_scripts.py::test_compare_sky` | |
 | `vet/test_scripts.py::test_collate_1d` | `kb/vet/test_scripts.py::test_collate_1d` | split; the `keck_deimos/830G_M_8500` part stays.  The full-config-file checks now use this dataset's standard (they used the DEIMOS spectrum); scratch |
 | `vet/test_scripts.py::test_parse_slits` | `kb/vet/test_scripts.py::test_parse_slits` | |
