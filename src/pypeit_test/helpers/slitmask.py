@@ -121,3 +121,32 @@ def recover_maskdef_info(dataset, spectrograph, det, flat_files, spec1d, dither_
         sobjs, calib_slits, [None], [platescale], par['reduce']['slitmask'],
         par['reduce']['findobj']['find_fwhm']
     )
+
+
+def check_maskdef_objects(dataset, spec1d, objnames):
+    """
+    Check that the slit-mask design was read and used in a reduction: its spectra
+    carry slit-mask IDs, and the named design objects are among them.
+
+    Parameters
+    ----------
+    dataset : pypeit_test.plugin.DatasetContext
+        The dataset.
+    spec1d : str
+        The spec1d file, or a pattern matching exactly one, relative to the products
+        directory.
+    objnames : list of str
+        The design object names (``MASKDEF_OBJNAME``) that must be found.
+
+    Returns
+    -------
+    pypeit.specobjs.SpecObjs
+        The spectra, for further checks.
+    """
+    spec1d_file = dataset.find_one(spec1d)
+    sobjs = specobjs.SpecObjs.from_fitsfile(spec1d_file)
+    what = f'{dataset.name} {spec1d_file.name}'
+    assert len(sobjs.MASKDEF_ID) > 0, f'{what}: no spectrum has a slit-mask ID'
+    missing = [name for name in objnames if name not in sobjs.MASKDEF_OBJNAME]
+    assert len(missing) == 0, f'{what}: slit-mask object(s) {missing} not found'
+    return sobjs

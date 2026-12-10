@@ -1,8 +1,6 @@
 import os
 import numpy as np
 from pypeit import spec2dobj
-from pypeit.wavetilts import WaveTilts
-from pypeit.images.buildimage import TiltImage
 from pypeit import multislit_flexure
 from pypeit.spectrographs.util import load_spectrograph
 from pypeit import inputfiles
@@ -13,28 +11,14 @@ from IPython import embed
 
 import pytest
 
-def test_spat_flexure(redux_out):
-    # Check that spatial flexure shift was set!
-    file_path = os.path.join(redux_out,
-                             'keck_lris_red', 
-                             'multi_600_5000_d560',
-                             'Science', 
-                             'spec2d_LR.20181206.40617-nR2n25061_LRISr_20181206T111657.418.fits')
-    # Load                                
-    spec2dObj = spec2dobj.Spec2DObj.from_file(file_path, 'DET01')
-    assert spec2dObj.sci_spat_flexure is not None
-    assert spec2dObj.sci_spat_flexure > 0.
-
-
 def test_spat_flexure_science(redux_out):
 
-    specs = ['keck_lris_blue', 'keck_hires', 'keck_esi', 'keck_deimos']
-    setups = ['multi_600_4000_d560_slitless', 'Q1009+2956_G10H_BLUE_C5_ECH_-0.00_XD_1.02_1x3',
-              'Ech_2x1', '830G_LVM_8400']
-    detnames = ['DET01', 'MSC01', 'DET01', 'MSC03']
-    flexure_sigdet = [5., 1., 0.1, 5.]
-    flexure_maxlag = [10, 5, 10, 10]
-    spat_flexure = [3.3, 1.3, 0.1, 0.2]
+    specs = ['keck_hires', 'keck_esi', 'keck_deimos']
+    setups = ['Q1009+2956_G10H_BLUE_C5_ECH_-0.00_XD_1.02_1x3', 'Ech_2x1', '830G_LVM_8400']
+    detnames = ['MSC01', 'DET01', 'MSC03']
+    flexure_sigdet = [1., 0.1, 5.]
+    flexure_maxlag = [5, 10, 10]
+    spat_flexure = [1.3, 0.1, 0.2]
 
     for spec, setup, det, sigdet, maxlag, flex in zip(specs, setups, detnames, flexure_sigdet, flexure_maxlag, spat_flexure):
 
@@ -65,39 +49,6 @@ def test_spat_flexure_science(redux_out):
             'Spat flexure should be less than maxlag'
         assert np.all(np.isclose(spat_flex_list, flex, atol=1.5)), f'Spat flexure should be close to {flex} pixels'
 
-
-def test_spat_flexure_tilts(redux_out):
-    spec = 'keck_lris_red_mark4'
-    setup = 'long_600_10000_d680'
-
-    # Define the path with the raw data
-    data_redux = Path(redux_out).absolute() / spec / setup
-    assert data_redux.exists(), f'TEST ERROR: REDUX data path does not exist for {spec}/{setup}'
-
-    # find pypeit file
-    pypeit_file = data_redux / f'{spec.lower()}_{setup.lower()}.pypeit'
-    assert pypeit_file.exists(), 'Missing test pypeit file'
-    pypeitFile = inputfiles.PypeItFile.from_file(pypeit_file)
-    _, par, _ = pypeitFile.get_pypeitpar()
-    # check flexure parameters
-    assert par['calibrations']['tiltframe']['process']['spat_flexure_correct'] == True, 'Spat flexure should be set to True'
-    assert par['calibrations']['tiltframe']['process']['spat_flexure_maxlag'] == 20, 'Spat flexure maxlag should be 10'
-    # read the tiltimg file
-    tiltimg_file = list(data_redux.glob('Calibrations/Tiltimg_A_0_DET01.fits'))
-    assert len(tiltimg_file) == 1, 'No tiltimg files found'
-    tiltimg = TiltImage.from_file(tiltimg_file[0])
-    assert tiltimg.spat_flexure is not None, 'Spat flexure should not be None'
-    assert tiltimg.spat_flexure < par['calibrations']['tiltframe']['process']['spat_flexure_maxlag'], \
-        'Spat flexure should be less than maxlag'
-    assert np.isclose(tiltimg.spat_flexure, 6., atol=1.5), 'Spat flexure should be close to 6 pixels'
-    # read the wavetilts file
-    tilts_file = list(data_redux.glob('Calibrations/Tilts_A_0_DET01.fits'))
-    assert len(tilts_file) == 1, 'No tilts files found'
-    tilts = WaveTilts.from_file(tilts_file[0])
-    assert tilts.spat_flexure is not None, 'Spat flexure should not be None'
-    assert tilts.spat_flexure < par['calibrations']['tiltframe']['process']['spat_flexure_maxlag'], \
-        'Spat flexure should be less than maxlag'
-    assert np.isclose(tilts.spat_flexure, 6., atol=1.5), 'Spat flexure should be close to 6 pixels'
 
 def test_flex_multi(redux_out):
 
@@ -145,4 +96,3 @@ def test_flex_multi(redux_out):
     # Clean up
     if os.path.isfile(outfile):
         os.remove(outfile)
-

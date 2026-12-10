@@ -4,6 +4,7 @@ tracing and matching replaced by stand-ins.
 """
 from types import SimpleNamespace
 
+import pytest
 from astropy.io import fits
 
 from pypeit_test.helpers import slitmask
@@ -115,3 +116,18 @@ def test_detector_platescale(tmp_path):
         'the plate scale of the detector parameters'
     )
     assert seen == [(3, 1)], 'the parameters should be read for the detector, from the file'
+
+
+def test_check_maskdef_objects(fake_dataset):
+    synthetic.write_spec1d(
+        fake_dataset.products_dir / 'Science' / 'spec1d_a-mask.fits',
+        _sobj(100, 'gal21', False), _sobj(200, 'gal49', True)
+    )
+    sobjs = slitmask.check_maskdef_objects(
+        fake_dataset, 'Science/spec1d_a-*.fits', ['gal21', 'gal49']
+    )
+    assert sobjs.nobj == 2, 'the spectra should be returned'
+    with pytest.raises(AssertionError, match="mask.fits: slit-mask object\\(s\\) \\['gal7'\\]"):
+        slitmask.check_maskdef_objects(
+            fake_dataset, 'Science/spec1d_a-*.fits', ['gal21', 'gal7']
+        )

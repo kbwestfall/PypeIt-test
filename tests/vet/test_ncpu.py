@@ -106,8 +106,12 @@ def _registered_setups():
     return sorted((instr, setup) for instr, setups in reg.items() for setup in setups)
 
 
-#: The setups compared by this module; see :func:`_registered_setups`.
-NCPU_SETUPS = _registered_setups()
+#: The setups compared by this module; see :func:`_registered_setups`.  The
+#: setups whose tests moved into their dataset directories (see
+#: ``tests/MIGRATION.md``) are left out.
+NCPU_SETUPS = [
+    s for s in _registered_setups() if s != ('keck_lris_blue', 'multi_600_4000_slitmask')
+]
 
 #: Subdirectory holding the parallel reduction; see
 #: ``pypeit_test.pypeit_tests.NCPU_SUBDIR``.

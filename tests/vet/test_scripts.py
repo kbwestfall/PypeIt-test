@@ -12,25 +12,9 @@ matplotlib.use('agg')  # For Travis
 
 from pypeit import coadd1d
 from pypeit import inputfiles
-from pypeit.display import display
-from pypeit.scripts import chk_edges
 from pypeit.scripts import collate_1d
 from pypeit.scripts import rectify_2dspec
 from pypeit.scripts import setup_coadd2d
-
-
-
-def test_chk_edges(redux_out):
-    mstrace_root = os.path.join(redux_out,
-                                'keck_lris_red', 
-                                'multi_400_8500_d560', 
-                                'Calibrations',
-                                'Edges_A_0_DET01.fits.gz')
-    # Ginga needs to be open in RC mode
-    display.connect_to_ginga(raise_err=True, allow_new=True)
-    #
-    pargs = chk_edges.ChkEdges.parse_args([mstrace_root])
-    chk_edges.ChkEdges.main(pargs)
 
 
 def test_collate_1d(tmp_path, monkeypatch, redux_out):

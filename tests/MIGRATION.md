@@ -110,3 +110,25 @@ string literal) and reads the retired `Cooked` directory; it is left for Phase 6
 | `vet/test_coadd2d.py::test_spat_spec_fract` | `gemini_gmos/GS_HAM_B600_MOS/vet/test_coadd2d.py::test_sampling_factors` | `requires_steps('coadd2d')`; reads the dataset's `.coadd2d` file |
 | `vet/test_wavelengths.py::test_shane_hamspec` | `shane_hamspec/<setup>/vet/test_wavelengths.py::test_wavelength_orders`, for `Hamilton`, `Hamilton_e2v` | split, one test per dataset; uses `helpers.wavecalib.check_wavecalib_orders` |
 | `vet/test_extraction.py::test_shane_hamspec_forced_extraction` | `shane_hamspec/<setup>/vet/test_extraction.py::test_forced_extraction`, for `Hamilton`, `Hamilton_e2v` | split, one test per dataset; uses `helpers.echelle.check_forced_center_extraction` (which replaces `_check_hamspec_sobjs`) |
+
+## Phase 6, batch B: `keck_lris_blue`, `keck_lris_blue_orig`, `keck_lris_red`, `keck_lris_red_orig`, `keck_lris_red_mark4`
+
+| Old test | New location | Notes |
+|---|---|---|
+| `vet/test_wavelengths.py::test_keck_lris_blue` | `keck_lris_blue/<setup>/vet/test_wavelengths.py::test_wavelength_rms`, for `multi_300_5000_d680`, `long_400_3400_d560`, `long_600_4000_d560` | split, one test per dataset, each with the old threshold on every slit; uses `helpers.wavecalib.check_wavecalib_rms` (`index=None`), with a calibration pattern that must match exactly one file (it used the first file of an unsorted glob) |
+| `vet/test_wavelengths.py::test_keck_lris_blue_orig` | `keck_lris_blue_orig/<setup>/vet/test_wavelengths.py::test_wavelength_rms`, for `long_600_4000_d500`, `multi_1200_3400_d460` | as above |
+| `vet/test_wavelengths.py::test_keck_lris_red` | `keck_lris_red/<setup>/vet/test_wavelengths.py::test_wavelength_rms`, for the ten setups it named | as above |
+| `vet/test_wavelengths.py::test_keck_lris_red_orig` | `keck_lris_red_orig/<setup>/vet/test_wavelengths.py::test_wavelength_rms`, for its nine setups | as above |
+| `vet/test_wavelengths.py::test_keck_lris_red_mark4` | `keck_lris_red_mark4/<setup>/vet/test_wavelengths.py::test_wavelength_rms`, for `long_400_8500_d560`, `long_600_10000_d680` | as above |
+| `vet/test_edgetrace.py::test_addrm_slit` | `keck_lris_red/multi_400_8500_d560/vet/test_edgetrace.py::test_add_remove_slit` | |
+| `vet/test_edgetrace.py::test_sobel_enhance` | `keck_lris_blue/long_600_4000_d560/vet/test_edgetrace.py::test_sobel_enhance` | |
+| `vet/test_scripts.py::test_chk_edges` | `keck_lris_red/multi_400_8500_d560/vet/test_scripts.py::test_chk_edges` | still needs ginga |
+| `vet/test_quicklook.py::test_keck_lris_red_ql` | `keck_lris_red/long_600_7500_d560/vet/test_quicklook.py::test_ql_det` | `requires_steps('ql')`; uses `helpers.quicklook.check_ql_products` |
+| `vet/test_slitmask.py::test_lris_blue_slitmask` | `keck_lris_blue/multi_600_4000_slitmask/vet/test_slitmask.py::test_maskdef_objects` | uses `helpers.slitmask.check_maskdef_objects`; the spec1d file by pattern, without its time stamp |
+| `vet/test_slitmask.py::test_lris_red_mark4_slitmask` | `keck_lris_red_mark4/multi_600_10000_slitmask/vet/test_slitmask.py::test_maskdef_objects` | as above |
+| `vet/test_ncpu.py` (5 tests, parametrized) | `keck_lris_blue/multi_600_4000_slitmask/vet/test_ncpu.py`, the same 5 tests | split; the `keck_deimos` and `mmt_binospec` cases stay.  `requires_steps('ncpu')`; the logic moved to `helpers.ncpu`.  `test_ncpu_registration_matches_dev_suite` stays: it checks the old module's fallback list |
+| `vet/test_sensfunc.py::test_sensfunc_from_onespec` | `keck_lris_red_mark4/long_600_10000_d680/vet/test_sensfunc.py::test_sensfunc_from_onespec` | parametrized by algorithm (`IR`, `UVIS`); writes to scratch (it wrote the coadd and sensitivity files into the working directory) |
+| `vet/test_flexure.py::test_spat_flexure` | `keck_lris_red/multi_600_5000_d560/vet/test_flexure.py::test_spat_flexure` | the spec2d file by pattern, without its time stamp |
+| `vet/test_flexure.py::test_spat_flexure_science` | `keck_lris_blue/multi_600_4000_d560_slitless/vet/test_flexure.py::test_spat_flexure_science` | split; the `keck_hires`, `keck_esi` and `keck_deimos` parts stay.  Uses `helpers.flexure.check_spat_flexure_science` |
+| `vet/test_flexure.py::test_spat_flexure_tilts` | `keck_lris_red_mark4/long_600_10000_d680/vet/test_flexure.py::test_spat_flexure_tilts` | its message about the maximum lag said 10 while checking 20 |
+

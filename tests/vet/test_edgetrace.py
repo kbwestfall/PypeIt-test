@@ -2,84 +2,14 @@
 Module to run tests on TraceSlits class
 Requires files in Development suite and an Environmental variable
 """
-import os
 import pytest
 import glob
 
 from IPython import embed
 
-import numpy as np
 
-from pypeit.spectrographs import util
 
-from pypeit import edgetrace
-from pypeit.core import trace
 from pypeit_test import paths
-
-def test_addrm_slit(redux_out):
-    """ This tests the add and remove methods for user-supplied slit fussing. """
-
-    # Check for files
-    trace_file = os.path.join(redux_out,
-                              'keck_lris_red', 
-                              'multi_400_8500_d560', 
-                              'Calibrations',
-                              'Edges_A_0_DET01.fits.gz')
-    assert os.path.isfile(trace_file), 'Trace file does not exist!'
-
-    # Instantiate
-    edges = edgetrace.EdgeTraceSet.from_file(trace_file)
-    assert edges.is_synced, 'Error in constructed Cooked trace file: not synced.'
-    nslits = edges.ntrace//2
-
-    #  Add dummy slit
-    #  y_spec, left edge, right edge on image
-    add_user_slits = [[1024, 140, 200]]
-    edges.add_user_traces(add_user_slits)
-    assert edges.is_synced, 'Added slit caused object to de-synchronize.'
-    assert edges.ntrace//2 == nslits + 1, 'Number of slits incorrect.'
-    xcen0 = np.median(np.mean(edges.edge_fit[:,:2], axis=0))
-    assert np.absolute(xcen0-170) < 3, 'Unexpected slit center coordinate'
-
-    # Remove it
-    rm_user_slits = [[1024, 170]]
-    edges.rm_user_traces(rm_user_slits)
-    assert edges.ntrace//2 == nslits, 'Did not remove trace.'
-
-
-def test_sobel_enhance(redux_out):
-    """ This tests if the sobel enhance improves the edge detection. """
-
-    # Check for files
-    trace_file = os.path.join(redux_out, 
-                              'keck_lris_blue', 
-                              'long_600_4000_d560',
-                              'Calibrations',
-                              'Edges_A_0_DET01.fits.gz')
-    assert os.path.isfile(trace_file), 'Trace file does not exist!'
-
-    # Instantiate
-    edges = edgetrace.EdgeTraceSet.from_file(trace_file)
-    spectograph = util.load_spectrograph(edges.PYP_SPEC)
-    defpar = spectograph.default_pypeit_par()['calibrations']['slitedges']
-    # Test significance with and without sobel enhancement
-    defpar['sobel_enhance'] = 0
-    sobelsig, edge_img \
-        = trace.detect_slit_edges(edges.traceimg.image, bpm=edges.tracebpm,
-                                  median_iterations=defpar['filt_iter'],
-                                  sobel_mode=defpar['sobel_mode'],
-                                  sigdetect=defpar['edge_thresh'],
-                                  sobel_enhance=defpar['sobel_enhance'])
-    sobenh0 = np.max(sobelsig)
-    defpar['sobel_enhance'] = 3
-    sobelsig, edge_img \
-        = trace.detect_slit_edges(edges.traceimg.image, bpm=edges.tracebpm,
-                                  median_iterations=defpar['filt_iter'],
-                                  sobel_mode=defpar['sobel_mode'],
-                                  sigdetect=defpar['edge_thresh'],
-                                  sobel_enhance=defpar['sobel_enhance'])
-    sobenh1 = np.max(sobelsig)
-    assert sobenh1 > 2*sobenh0, 'Sobel enhancement did not significantly improve edge detection.'
 
 # TODO -- Can we turn any of these back on [KW]
 
@@ -151,4 +81,3 @@ def test_chk_deimos_slits():
     assert edges.ntrace//2 == nslits, 'Did not regain the same slits!'
 
 '''
-
