@@ -28,13 +28,13 @@ def test_spat_flexure(redux_out):
 
 def test_spat_flexure_science(redux_out):
 
-    specs = ['keck_lris_blue', 'keck_hires', 'keck_esi', 'keck_deimos', 'shane_kast_red']
+    specs = ['keck_lris_blue', 'keck_hires', 'keck_esi', 'keck_deimos']
     setups = ['multi_600_4000_d560_slitless', 'Q1009+2956_G10H_BLUE_C5_ECH_-0.00_XD_1.02_1x3',
-              'Ech_2x1', '830G_LVM_8400', '600_5000_d46']
-    detnames = ['DET01', 'MSC01', 'DET01', 'MSC03', 'DET01']
-    flexure_sigdet = [5., 1., 0.1, 5., 5.]
-    flexure_maxlag = [10, 5, 10, 10, 20]
-    spat_flexure = [3.3, 1.3, 0.1, 0.2, 0.]
+              'Ech_2x1', '830G_LVM_8400']
+    detnames = ['DET01', 'MSC01', 'DET01', 'MSC03']
+    flexure_sigdet = [5., 1., 0.1, 5.]
+    flexure_maxlag = [10, 5, 10, 10]
+    spat_flexure = [3.3, 1.3, 0.1, 0.2]
 
     for spec, setup, det, sigdet, maxlag, flex in zip(specs, setups, detnames, flexure_sigdet, flexure_maxlag, spat_flexure):
 

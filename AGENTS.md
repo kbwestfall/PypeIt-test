@@ -111,8 +111,8 @@ listing must match the current output of `pypeit_test -h`.
     that `vet` directories are collected only with `--redux_out`.
   - `helpers/` — logic shared by the tests of more than one dataset, by topic
     (`images.py`, `setups.py`, `quicklook.py`, `step_by_step.py`, `wavecalib.py`,
-    `echelle.py`, `slitmask.py`, …).  Each helper
-    module has a harness test module, `tests/test_helpers_<topic>.py`, that shows its
+    `echelle.py`, `slitmask.py`, `flexure.py`, …).  Each helper module has a harness
+    test module, `tests/test_helpers_<topic>.py`, that shows its
     checks pass *and* fail.
   - `runner.py` — the `pypeit_test` command: argument parsing, and the old engine's
     orchestration, threading and reporting.  The two engines run side by side until
@@ -137,9 +137,9 @@ listing must match the current output of `pypeit_test -h`.
   - `templates/` — the template `dataset.toml`, starter unit and vet test files, and a
     README on writing a dataset's tests, with the conventional test file names.
   - `unit/`, `vet/` — the tests not yet moved into the dataset directories (pytest
-    tests needing `RAW_DATA`, and tests that vet reduction products; `vet/files/`
-    holds reference data).  They run only under the old engine, and empty out as the
-    migration proceeds (the plan's Phases 6 and 7).
+    tests needing `RAW_DATA`, and tests that vet reduction products).  They run only
+    under the old engine, and empty out as the migration proceeds (the plan's Phases 6
+    and 7).
   - `MIGRATION.md` — the migration ledger: where each test from `unit/` and `vet/`
     went.  Update it whenever a test moves.
 - **`RAW_DATA/`** (not committed) — raw frames organized as
@@ -251,7 +251,8 @@ with these exceptions:
   directly.  Import the module (`from pypeit_test import paths`), not its functions,
   so that pytest never collects a helper as a test.
 - **Test data:** raw data goes in `RAW_DATA` (and on the Google Drive); small
-  reference files live next to the tests that use them (e.g. `tests/vet/files/`).
+  reference files live next to the tests that use them, in a `files/` directory
+  (e.g. `tests/datasets/shane_kast_red/600_5000_d46/vet/files/`).
   This replaces the main repo's rule that test data never goes under a tests
   directory.
 - **Sort directory listings** (`sorted(Path.glob(...))`) even more strictly

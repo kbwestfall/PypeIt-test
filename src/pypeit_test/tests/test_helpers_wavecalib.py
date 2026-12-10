@@ -60,3 +60,29 @@ def test_check_wavecalib_rms(fake_dataset, monkeypatch):
         wavecalib.check_wavecalib_rms(fake_dataset, 0.05)
     with pytest.raises(DatasetPathError, match='WaveCalib_B_0_DET01.fits'):
         wavecalib.check_wavecalib_rms(fake_dataset, 0.2, calib='WaveCalib_B_0_DET01.fits')
+
+
+def test_check_order_rms():
+    wave_calib = _wave_calib(0.1, 0.2, 0.6, None)
+    wavecalib.check_order_rms(wave_calib, 3, 0.2, 0.6, 'test')
+    with pytest.raises(AssertionError, match='test: only 3 order\\(s\\) have a wavelength'):
+        wavecalib.check_order_rms(wave_calib, 4, 0.2, 0.6, 'test')
+    with pytest.raises(AssertionError, match='median wavelength RMS is 0.200, above 0.15'):
+        wavecalib.check_order_rms(wave_calib, 3, 0.15, 0.6, 'test')
+    with pytest.raises(AssertionError, match='1 order\\(s\\) above 0.5 \\(max 0.600\\)'):
+        wavecalib.check_order_rms(wave_calib, 3, 0.2, 0.5, 'test')
+
+
+def test_check_wavecalib_orders(fake_dataset, monkeypatch):
+    calib = synthetic.touch(
+        fake_dataset.products_dir / 'Calibrations' / 'WaveCalib_A_0_DET01.fits'
+    )
+    read = []
+    monkeypatch.setattr(
+        wavecalib.WaveCalib, 'from_file',
+        lambda path: read.append(path) or _wave_calib(0.1, 0.2)
+    )
+    wavecalib.check_wavecalib_orders(fake_dataset, 2, 0.2, 0.3)
+    assert read == [calib], 'the default calibration file should be read'
+    with pytest.raises(AssertionError, match='shane_kast_blue/fake WaveCalib_A_0_DET01.fits'):
+        wavecalib.check_wavecalib_orders(fake_dataset, 3, 0.2, 0.3)

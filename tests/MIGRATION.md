@@ -97,3 +97,16 @@ string literal) and reads the retired `Cooked` directory; it is left for Phase 6
 | `vet/test_scripts.py::test_setup_coadd2d` | `keck_mosfire/mask1_K_with_continuum/vet/test_coadd2d.py::test_only_and_exclude_slits` | split; the `gemini_gnirs_echelle/32_SB_SXD` part stays.  The `.coadd2d` files are written to scratch (they were written into the products) |
 | `vet/test_slitmask.py::test_assign_maskinfo_add_missing` | `keck_mosfire/J_multi/vet/test_slitmask.py::test_assign_maskinfo_add_missing` | split; the `keck_deimos/830G_M_8500` part stays.  Uses `helpers.slitmask.recover_maskdef_info`; the spectra are written to scratch (they were written to PypeIt's `pypeit/tests/files/`) |
 | `vet/test_step_by_step.py::test_keck_mosfire` | `keck_mosfire/Y_long/vet/test_step_by_step.py::test_step_by_step` | `requires_steps('step_by_step')`; uses `helpers.step_by_step.compare_science_frames`; two parametrized cases |
+
+## Phase 6, batch G: `gemini_gmos`, `shane_kast_red`, `shane_hamspec`
+
+| Old test | New location | Notes |
+|---|---|---|
+| `vet/test_wavelengths.py::test_shane_kast_red` | `shane_kast_red/<setup>/vet/test_wavelengths.py::test_wavelength_rms`, for `300_7500_Ne`, `600_7500_d57`, `1200_5000_d57` | split, one test per dataset, each with the old threshold; uses `helpers.wavecalib.check_wavecalib_rms` |
+| `vet/test_wavelengths.py::test_redoslits_kastr` | `shane_kast_red/600_5000_d46/vet/test_wavelengths.py::test_redo_slits` | its `.pypeit` file moved from `vet/files/` to the dataset's `vet/files/`.  Runs in scratch, on a copy of the calibrations (it used to flag a slit in the products' `Slits` file, and to rewrite the products' science frames) |
+| `vet/test_flexure.py::test_spat_flexure_science` | `shane_kast_red/600_5000_d46/vet/test_flexure.py::test_spat_flexure_science` | split; the `keck_lris_blue`, `keck_hires`, `keck_esi` and `keck_deimos` parts stay.  Uses `helpers.flexure.check_spat_flexure_science` |
+| `vet/test_wavelengths.py::test_gmos` | `gemini_gmos/<setup>/vet/test_wavelengths.py::test_wavelength_rms`, for `GS_HAM_B480_550`, `GS_HAM_R150_869` | split, one test per dataset; uses `helpers.wavecalib.check_wavecalib_rms` |
+| `vet/test_slitmask.py::test_gmos_slitmask` | `gemini_gmos/GS_HAM_B600_MOS/vet/test_slitmask.py::test_maskdef_objects` | the spec1d file by pattern, without its time stamp |
+| `vet/test_coadd2d.py::test_spat_spec_fract` | `gemini_gmos/GS_HAM_B600_MOS/vet/test_coadd2d.py::test_sampling_factors` | `requires_steps('coadd2d')`; reads the dataset's `.coadd2d` file |
+| `vet/test_wavelengths.py::test_shane_hamspec` | `shane_hamspec/<setup>/vet/test_wavelengths.py::test_wavelength_orders`, for `Hamilton`, `Hamilton_e2v` | split, one test per dataset; uses `helpers.wavecalib.check_wavecalib_orders` |
+| `vet/test_extraction.py::test_shane_hamspec_forced_extraction` | `shane_hamspec/<setup>/vet/test_extraction.py::test_forced_extraction`, for `Hamilton`, `Hamilton_e2v` | split, one test per dataset; uses `helpers.echelle.check_forced_center_extraction` (which replaces `_check_hamspec_sobjs`) |

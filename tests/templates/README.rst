@@ -53,7 +53,9 @@ test that uses the dataset's files takes the ``dataset`` fixture, a
   anything the test writes.  A test never writes into the raw data or the products.
 
 The helpers only accept paths inside the dataset's raw-data, output and scratch
-directories: each test uses its own dataset's data only.
+directories: each test uses its own dataset's data only.  A small input or reference
+file that only a test reads (not a step) goes in a ``files/`` directory next to the
+test, e.g. ``vet/files/``, read as ``Path(__file__).parent / 'files' / name``.
 
 A vet file names the steps whose products it checks with a ``requires_steps`` marker
 (without one, it checks the reduction); its tests are skipped if one of those steps did
