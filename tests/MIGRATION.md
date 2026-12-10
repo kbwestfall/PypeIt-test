@@ -75,3 +75,15 @@ Abbreviated `kb/` below.
 
 Not migrated: `vet/test_edgetrace.py::test_chk_kast_slits` is disabled (it is inside a
 string literal) and reads the retired `Cooked` directory; it is left for Phase 6.
+
+## Phase 6, batch H: `bok_bc`, `ldt_deveny`, `soar_goodman_blue`, `not_alfosc`, `mdm_modspec`, `subaru_focas`
+
+| Old test | New location | Notes |
+|---|---|---|
+| `vet/test_extraction.py::test_bok_bc_manual` | `bok_bc/300/vet/test_extraction.py::test_manual_extraction` | the spec1d file by name (`d0034`), not by index in a sorted list; now also checks a manual extraction exists |
+| `vet/test_coadd2d.py::test_offsets_with_user_obj_ids` | `ldt_deveny/DV1/vet/test_coadd2d.py::test_offsets_with_user_obj_ids` | its working directory is restored afterward (the old test left it changed) |
+| `vet/test_coadd2d.py::test_default_basename_multi_spec2d` | `ldt_deveny/DV1/vet/test_coadd2d.py::test_default_basename_multi_spec2d` | |
+| `vet/test_coadd2d.py::test_default_basename_single_spec2d` | `soar_goodman_blue/M1/vet/test_coadd2d.py::test_default_basename_single_spec2d` | |
+| `vet/test_wavelengths.py::test_not_alfosc` | `not_alfosc/<grism>/vet/test_wavelengths.py::test_wavelength_rms`, for `grism3`, `grism4_nobin`, `grism5`, `grism7`, `grism10`, `grism11`, `grism17`, `grism18`, `grism19`, `grism20` | split, one test per dataset, each with the old threshold; uses `helpers.wavecalib.check_wavecalib_rms` |
+| `vet/test_wavelengths.py::test_mdm_modspec` | `mdm_modspec/Echelle/vet/test_wavelengths.py::test_wavelength_rms` | uses `helpers.wavecalib.check_wavecalib_rms` |
+| `vet/test_wavelengths.py::test_subaru_focas` | `subaru_focas/300B_None/vet/test_wavelengths.py::test_wavelength_rms` | uses `helpers.wavecalib.check_wavecalib_rms` (solution 1) |

@@ -110,7 +110,8 @@ listing must match the current output of `pypeit_test -h`.
     `--redux_out` and `--steps` options, the `requires_steps` marker, and the rule
     that `vet` directories are collected only with `--redux_out`.
   - `helpers/` — logic shared by the tests of more than one dataset, by topic
-    (`images.py`, `setups.py`, `quicklook.py`, `step_by_step.py`, …).  Each helper
+    (`images.py`, `setups.py`, `quicklook.py`, `step_by_step.py`, `wavecalib.py`,
+    …).  Each helper
     module has a harness test module, `tests/test_helpers_<topic>.py`, that shows its
     checks pass *and* fail.
   - `runner.py` — the `pypeit_test` command: argument parsing, and the old engine's
