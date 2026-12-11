@@ -134,7 +134,7 @@ unit          Runs the pytest tests that need only raw data: ``tests/unit`` (old
 reduce        Runs the reduction tests that call run_pypeit directly.
 afterburn     Runs the PypeIt tests that directly call PypeIt post-reduction tools (e.g. flux calibration, coadding, etc). ``after`` is accepted as an alias.
 ql            Runs the Quick Look tests.
-vet           Runs the pytest tests that check the products of earlier steps: ``tests/vet`` (old engine), or each dataset's ``vet/`` (new engine).
+vet           Runs each dataset's ``vet/`` tests, which check the products of earlier steps (new engine only). A test whose steps did not succeed is skipped, and a dataset that has never run in the output directory is reported as not run, so ``vet`` alone checks the products of an earlier run.
 all           Runs all of the above, in the order listed above; later test types depend on the results of earlier ones.
 list          This does not run any tests, instead it lists all of the supported instruments and setups. (See below).
 validate      This does not run any tests, instead it checks every ``tests/datasets/<instrument>/<setup>/dataset.toml`` and parses the input files it names. It needs no raw data, and exits with status 1 if it finds any problem. Warnings PypeIt logs while reading the files are counted; ``-v`` lists them.
@@ -152,8 +152,8 @@ Running Unit and Vet tests separately
 
 The unit and vet tests can also be run directly using pytest.  They are being moved
 into the dataset directories, as ``tests/datasets/<instrument>/<setup>/unit/`` and
-``vet/``; the ones not yet moved are in ``tests/unit`` and ``tests/vet``.  Where each
-moved test went is listed in ``tests/MIGRATION.md``.
+``vet/``; the unit tests not yet moved are in ``tests/unit`` (every vet test has
+moved).  Where each moved test went is listed in ``tests/MIGRATION.md``.
 
 - **Unit tests** need only the dataset's raw data.  Plain ``pytest``, run at the top
   level, runs every unit test (and no harness tests): those of every dataset, and
@@ -176,8 +176,8 @@ moved test went is listed in ``tests/MIGRATION.md``.
     # Run the vet tests of one dataset, on the products of a run of the new engine
     $ pytest tests/datasets/shane_kast_blue/600_4310_d55/vet --redux_out REDUX_OUT
 
-    # Run all vet tests not yet moved, on the products of a run of the old engine
-    $ pytest tests/vet --redux_out REDUX_OUT
+    # Run the vet tests of every dataset, on the products of a run of the new engine
+    $ pytest tests/datasets/*/*/vet --redux_out REDUX_OUT
 
 A dataset's vet test is skipped, with the reason, if a step whose products it checks did
 not succeed according to the dataset's ``test_state.json`` (written by the new engine),
@@ -251,9 +251,10 @@ the same steps, from the same input files, into the same output directories.
 ``tests/datasets/<instrument>/<setup>/dataset.toml``) is an independent job, and ``-t``
 jobs run at once, the slowest first.  A job runs the dataset's own ``unit/`` tests (if
 it has any), its steps in dependency order, and its own ``vet/`` tests.  PypeIt's own
-tests (``pypeit_tests``) run once, before the jobs.  The tests not yet moved into the
-dataset directories, in ``tests/unit`` and ``tests/vet``, run only under the old
-engine.
+tests (``pypeit_tests``) run once, before the jobs.  The unit tests not yet moved into
+the dataset directories, in ``tests/unit``, run only under the old engine.  With only
+``vet`` requested, a job runs no steps, and the vet tests check the products already in
+the output directory; a dataset that has never run there is reported as not run.
 
 - A step that fails skips only the steps that need its products; the dataset's other
   steps still run.  (The old engine skips everything after the first failure.)

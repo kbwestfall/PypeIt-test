@@ -519,6 +519,35 @@ def test_dataset_pytest_stages(suite, monkeypatch):
     assert f'FAILED {failed[0]}' in report.read_text(), 'the report should list the failed test'
 
 
+def test_vet_only_run(suite, monkeypatch):
+    datasets = suite['root'] / 'tests' / 'datasets'
+    for name in ['inst_a/setup2', 'inst_b/setup1']:
+        _write(datasets / name / 'vet' / 'conftest.py', VET_CONFTEST)
+        _write(datasets / name / 'vet' / 'test_products.py', 'def test_ok():\n    assert True\n')
+    args = ['--engine', 'new', '-o', suite['out']]
+    assert _run(monkeypatch, 'reduce', *args, '-s', 'inst_a/setup2') == 0, (
+        'the reduction should pass'
+    )
+
+    report = suite['out'] / 'report.txt'
+    status = _run(
+        monkeypatch, 'vet', *args, '-s', 'inst_a/setup2', 'inst_b/setup1', '-r', report
+    )
+    assert status == 0, 'a dataset that never ran should not count as a failure'
+    state = json.loads((suite['out'] / 'inst_a' / 'setup2' / 'test_state.json').read_text())
+    assert state['pytest']['vet']['tests'] == 1, (
+        'the vet tests of the reduced dataset should run on its products'
+    )
+    assert not (suite['out'] / 'inst_b' / 'setup1').exists(), (
+        'nothing should be written for a dataset that never ran'
+    )
+    text = report.read_text()
+    assert 'Note: Vet tests not run: the dataset has not run in' in text, (
+        'the report should say why the vet tests of the other dataset did not run'
+    )
+    assert 'Vet tests not run for 1 dataset(s)' in text, 'the summary should count them'
+
+
 def test_steps_select_vet_tests(suite, monkeypatch):
     # The real plugin, as loaded by tests/conftest.py of a checkout
     _write(suite['root'] / 'pytest.ini', '[pytest]\naddopts = --import-mode=importlib\n')

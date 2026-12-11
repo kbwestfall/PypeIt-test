@@ -13,7 +13,10 @@ A run (:func:`run`) goes through these stages:
 4. **Schedule** each plan as one job on a pool of ``-t`` workers, slowest first
    (:mod:`pypeit_test.timings`).  A job runs the dataset's ``unit/`` tests, its steps,
    and its ``vet/`` tests.  A step whose required steps did not succeed is skipped.
-   Each step's result is recorded in ``<workdir>/test_state.json``.  A dataset that
+   Each step's result is recorded in ``<workdir>/test_state.json``.  A ``vet/`` test
+   whose required steps didn't succeed is skipped, so ``pypeit_test vet`` checks the
+   products already in the output directory; a dataset that has never run there (no
+   ``test_state.json``) has its vet stage reported as not run.  A dataset that
    depends on others (``depends_on``) is scheduled after those in the run, and its
    ``vet/`` tests wait until they finish; a test that reads a dataset not in the run
    is skipped (:func:`order_for_dependencies`).
@@ -21,8 +24,8 @@ A run (:func:`run`) goes through these stages:
    its comparison with the authoritative copy, and the coverage report.  The exit
    status counts the failed steps and the failed pytest tests.
 
-The tests not yet migrated to the dataset directories, in ``tests/unit`` and
-``tests/vet``, run only under the old engine.
+The unit tests not yet migrated to the dataset directories, in ``tests/unit``, run
+only under the old engine.
 
 pytest results are read from JUnit XML files rather than from pytest's console
 output.  The engine logs through PypeIt's logger, to the console and to
@@ -736,6 +739,9 @@ class DatasetResult:
         The results of the dataset's ``unit/`` and ``vet/`` tests.
     errors : list of str
         Problems that stopped the job, e.g. missing raw data.
+    notes : list of str
+        What the report should state that isn't a failure, e.g. vet tests not run
+        because the dataset has never run in the output directory.
     disk : int, optional
         The size of the dataset's output directory afterward, in KiB.
     """
@@ -744,6 +750,7 @@ class DatasetResult:
     unit: PytestResult | None = None
     vet: PytestResult | None = None
     errors: list = dataclasses.field(default_factory=list)
+    notes: list = dataclasses.field(default_factory=list)
     disk: int | None = None
 
     def num_failed(self):
@@ -886,6 +893,12 @@ def run_dataset(plan, reporter, reuse=False, show_warnings=False, dependencies=N
     result = DatasetResult(plan=plan)
     workdir = context.workdir
     state = State(workdir / 'test_state.json', plan.dataset.name)
+    # A dataset that has never run in this output directory has no products for its vet
+    # tests.  With no steps planned (e.g. ``pypeit_test vet``), its vet stage isn't
+    # started only for every test to be skipped: it is reported as not run.
+    vet_not_run = (
+        plan.vet_dir is not None and len(plan.steps) == 0 and not state.path.is_file()
+    )
 
     missing = sorted({str(p) for s in plan.steps for p in s.inputs() if not p.exists()})
     if plan.unit_dir is not None and not context.raw_dir.is_dir():
@@ -899,7 +912,8 @@ def run_dataset(plan, reporter, reuse=False, show_warnings=False, dependencies=N
         log.error(f'{plan.name}: missing inputs:\n    ' + '\n    '.join(missing))
         return result
 
-    workdir.mkdir(parents=True, exist_ok=True)
+    if not vet_not_run or plan.unit_dir is not None:
+        workdir.mkdir(parents=True, exist_ok=True)
     pytest_dir = workdir / 'pytest'
     if plan.unit_dir is not None:
         result.unit = run_pytest(
@@ -933,7 +947,14 @@ def run_dataset(plan, reporter, reuse=False, show_warnings=False, dependencies=N
         result.steps.append(step_result)
         reporter.step_done(plan, step_result)
 
-    if plan.vet_dir is not None:
+    if vet_not_run:
+        note = (
+            f'Vet tests not run: the dataset has not run in {context.redux_out} (no '
+            f'{state.path.name})'
+        )
+        result.notes.append(note)
+        log.warning(f'{plan.name}: {note}')
+    elif plan.vet_dir is not None:
         waiting = [name for name, event in dependencies.items() if not event.is_set()]
         if len(waiting) > 0:
             log.info(f'{plan.name}: the vet tests wait for {", ".join(waiting)}')
@@ -1127,9 +1148,11 @@ def report_lines(run, detailed=True):
             '-' * 60, f'Dataset: {plan.name}', '-' * 60,
             f'      Raw data: {plan.context.raw_dir}',
             f'        Output: {plan.context.workdir}',
-            f'    Space used: {result.disk} KiB'
         ]
+        if result.disk is not None:
+            lines.append(f'    Space used: {result.disk} KiB')
         lines += [f'         Error: {error}' for error in result.errors]
+        lines += [f'          Note: {note}' for note in result.notes]
         for pytest_result in [result.unit, result.vet]:
             if pytest_result is not None:
                 lines.append(f'  pytest {pytest_result.name}: {pytest_result.summary()}')
@@ -1224,6 +1247,12 @@ class RunResult:
         stopped = [f'    {r.plan.name}: {e}' for r in self.datasets for e in r.errors]
         if len(stopped) > 0:
             lines += ['Datasets not run:'] + stopped
+        vet_not_run = [r.plan.name for r in self.datasets if len(r.notes) > 0]
+        if len(vet_not_run) > 0:
+            lines.append(
+                f'Vet tests not run for {len(vet_not_run)} dataset(s) that have not run in '
+                'the output directory (see the report for each)'
+            )
         disk = sum(r.disk for r in self.datasets if r.disk is not None)
         lines.append(f'Total disk usage: {disk / 2**20:.3f} GiB')
         lines += [''] + self.timings_lines
@@ -1256,9 +1285,8 @@ def global_pytest(types, outputdir, coverage=False, show_warnings=False):
     Return the global pytest runs, done before the dataset jobs.
 
     The only one is PypeIt's own test suite (``pypeit_tests``), which belongs to no
-    dataset and doesn't depend on ``-i``/``-s``.  The tests not yet migrated to the
-    dataset directories, in ``tests/unit`` and ``tests/vet``, run only under the old
-    engine.
+    dataset and doesn't depend on ``-i``/``-s``.  The unit tests not yet migrated to
+    the dataset directories, in ``tests/unit``, run only under the old engine.
 
     Parameters
     ----------

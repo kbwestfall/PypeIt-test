@@ -2,9 +2,9 @@
 
 Where each test from `tests/unit/` and `tests/vet/` went when it moved into the dataset
 directories, `tests/datasets/<instrument>/<setup>/unit/` and `vet/`.  Until the
-migration is finished, the tests still in `tests/unit/` and `tests/vet/` run only under
-the old engine (`--engine old`); the new engine runs only the tests in the dataset
-directories.
+migration is finished, the tests still in `tests/unit/` run only under the old engine
+(`--engine old`); the new engine runs only the tests in the dataset directories.  Every
+vet test has moved, and `tests/vet/` was deleted (Phase 6, batch C).
 
 Each row is one old test function (or fixture), named as `<file>::<function>` relative
 to `tests/`.  The **New location** is relative to `tests/datasets/`; **split** means the
@@ -184,4 +184,21 @@ string literal) and reads the retired `Cooked` directory; it is left for Phase 6
 | `vet/test_slitmask.py::test_assign_maskinfo_add_missing` | `keck_deimos/830G_M_8500/vet/test_slitmask.py::test_assign_maskinfo_add_missing` | the rest of the split (see batch D); uses `helpers.slitmask.recover_maskdef_info`; the spec1d file by pattern |
 | `vet/test_slitmask.py::test_deimosslitmask` | `keck_deimos/830G_M_8500/unit/test_slitmask.py::test_deimos_slitmask` | reads only the raw data, so it is a unit test |
 | `vet/test_slitmask.py::test_deimos_flipped_slitpa` | `keck_deimos/600ZD_M_6500/vet/test_slitmask.py::test_deimos_flipped_slitpa` | the spec1d file by pattern, without its time stamp |
-| `vet/test_slitmask.py::test_dith_obs` (commented out) | not migrated | reads the `Cooked` directory, which no longer exists; left commented out in `vet/test_slitmask.py` until decided |
+| `vet/test_slitmask.py::test_dith_obs` (commented out) | not migrated | reads the `Cooked` directory, which no longer exists; dropped in batch C |
+
+## Phase 6, batch C: `keck_hires`, `keck_esi`
+
+| Old test | New location | Notes |
+|---|---|---|
+| `vet/test_wavelengths.py::test_keck_hires` | `keck_hires/<setup>/vet/test_wavelengths.py::test_wavelength_rms`, for its 9 setups | split, one test per dataset, each with its old threshold on every solution; uses `helpers.wavecalib.check_wavecalib_rms` |
+| `vet/test_echelles.py::test_keck_hires_orders` (commented out) | `keck_hires/<setup>/vet/test_echelle.py::test_orders`, for all 12 setups | ported with `helpers.echelle.check_orders` (`MSC01`, `max_bad=3`), and marked `skip`: disabled since 2023 without a recorded reason, to be brought back after the cut-over |
+| `vet/test_flexure.py::test_spat_flexure_science` | `keck_hires/Q1009+2956_G10H_BLUE_C5_ECH_-0.00_XD_1.02_1x3/vet/test_flexure.py`, `keck_esi/Ech_2x1/vet/test_flexure.py` (`test_spat_flexure_science`) | the last parts of the split; uses `helpers.flexure.check_spat_flexure_science` |
+| `vet/test_flux_coadd1d.py::test_keck_hires` | `keck_hires/J0100+2802_H204Hr_RED_C1_ECH_-0.82_XD_1.62_1x2/vet/test_flux_coadd1d.py::test_flux_and_coadd` | reads `ECH_0.75_XD_1.69_1x2` (`depends_on`, `requires_datasets`); skipped unless it is in the same run.  Uses `helpers.fluxing`; fluxes copies in scratch and writes there (it fluxed the products in place and wrote into `REDUX_OUT/keck_hires`) |
+| `vet/test_flux_coadd1d.py` helpers (`flux_and_validate`, `coadd`, `run_flux_setup`) | `helpers.fluxing` (batch F) | |
+| `vet/test_scattlight.py::test_scattlight_keckesi` | `keck_esi/Ech_1x1/vet/test_scattlight.py::test_scattlight` | uses `helpers.scattlight` (batch E) |
+| `vet/test_findobj.py::esi_data` (fixture) | `keck_esi/Ech_1x1/vet/test_findobj.py::esi_data` | the files by pattern, without their time stamps |
+| `vet/test_findobj.py::test_fill_in_orders_plate_scale_conversion` | `keck_esi/Ech_1x1/vet/test_findobj.py::test_fill_in_orders_plate_scale_conversion` | |
+| `vet/test_findobj.py::test_ech_findobj_ineach_order_maxshift` | `keck_esi/Ech_1x1/vet/test_findobj.py::test_ech_findobj_ineach_order_maxshift` | |
+| `vet/test_edgetrace.py` (4 tests, commented out) | dropped | read the `Cooked` directory, which no longer exists |
+| `vet/test_slitmask.py::test_dith_obs` (commented out) | dropped | as above |
+| `vet/conftest.py::redux_out` (fixture) | dropped | `tests/vet/` is deleted; the old engine no longer runs vet tests |

@@ -579,6 +579,11 @@ all_tests = [{'factory': pypeit_tests.PypeItSetupTest,
 # Datasets whose vet tests read the products of other datasets (dataset.toml's
 # depends_on).  Used only by the new engine.
 _dataset_dependencies = {
+    'keck_hires': {
+        # Fluxing and coadding the two echelle angles of J0100+2802 (H204Hr)
+        'J0100+2802_H204Hr_RED_C1_ECH_-0.82_XD_1.62_1x2': [
+            'keck_hires/J0100+2802_H204Hr_RED_C1_ECH_0.75_XD_1.69_1x2'
+        ]},
     'vlt_xshooter': {
         # Fluxing and coadding the VIS and NIR arms
         'VIS_2x1': ['vlt_xshooter/NIR', 'vlt_xshooter/NIR_Feige110',

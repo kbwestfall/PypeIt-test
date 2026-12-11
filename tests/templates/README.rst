@@ -81,8 +81,8 @@ Each test file in ``unit/`` and ``vet/`` covers one topic, and the usual names b
 keep datasets consistent and let one topic be run across datasets by path, e.g.
 ``pytest tests/datasets/*/*/vet/test_wavelengths.py``.  The names are a convention, not
 a rule: ``pypeit_test validate`` doesn't check them, and a dataset can have whatever
-other tests it needs.  The list mirrors the topic files of ``tests/unit/`` and
-``tests/vet/``, and is updated as those tests are migrated.
+other tests it needs.  The list mirrors the topic files of ``tests/unit/`` and the
+former ``tests/vet/``, and is updated as the unit tests are migrated.
 
 ``unit/``:
 

@@ -1192,9 +1192,9 @@ def main():
         if not pargs.quiet:
             test_report.summarize_setup_tests()
 
-    # Run the vet tests
+    # The vet tests are in the dataset directories, and run only under the new engine
     if flg_vet is True:
-        run_pytest(pargs, "Vet Tests", paths.tests_dir() / "vet", test_report, redux_out=pargs.outputdir)
+        print('The vet tests run only under the new engine (--engine new); skipping them.')
 
 
     # ---------------------------------------------------------------------------
