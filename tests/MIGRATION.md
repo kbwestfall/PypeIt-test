@@ -150,3 +150,20 @@ string literal) and reads the retired `Cooked` directory; it is left for Phase 6
 | `vet/test_flux_coadd1d.py::test_flux_setup_vlt_xshooter` | `vlt_xshooter/VIS_2x1/vet/test_flux_coadd1d.py::test_flux_and_coadd_vis_nir` | reads `vlt_xshooter/NIR`, `NIR_Feige110` and `VIS_1x1_Feige110` (`depends_on`, `requires_datasets`); skipped unless they are in the same run.  Uses `helpers.fluxing`.  Fluxes copies of the spec1d files in scratch and writes there (it fluxed the products in place and wrote into `REDUX_OUT/vlt_xshooter`) |
 | `vet/test_flux_coadd1d.py::test_feige110_ltt3218` | `vlt_xshooter/VIS_1x1_Feige110/vet/test_flux_coadd1d.py::test_cross_flux_standards` | reads `NIR_Feige110`, `VIS_1x1_LTT3218` and `NIR_LTT3218`, as above; its two `.coadd1d` files moved from `input_files/coadd1d/` to the dataset's `vet/files/` |
 
+## Phase 6, batch E: `keck_kcwi`, `keck_kcrm`, `mmt_binospec`, `mmt_binospec_ifu`
+
+| Old test | New location | Notes |
+|---|---|---|
+| `vet/test_datacube_afterburn.py::test_coadd3d_files_reference_correct_spec2d` (parametrized) | `keck_kcwi/large_bl/vet/test_datacube.py::test_coadd3d_file`, `keck_kcrm/large_rl/vet/test_datacube.py::test_coadd3d_file` | split, one test per dataset, parametrized by target; `requires_steps('datacube_setup')`.  Uses `helpers.datacube` |
+| `vet/test_datacube_afterburn.py::test_datacube_shape` (parametrized) | `<dataset>/vet/test_datacube.py::test_datacube_shape`, for the same two datasets | as above; `requires_steps('datacube_coadd')` |
+| `vet/test_datacube_afterburn.py::test_whitelight_matches_cube` (parametrized) | `<dataset>/vet/test_datacube.py::test_whitelight_matches_cube`, as above | as above |
+| `vet/test_datacube_afterburn.py::test_gd50_extraction_finds_single_source` (parametrized) | `<dataset>/vet/test_datacube.py::test_gd50_single_source`, as above | as above; `requires_steps('datacube_extract')` |
+| `vet/test_datacube_afterburn.py::test_gd50_coordinates_match_across_datasets` | `<dataset>/vet/test_datacube.py::test_gd50_position`, as above | replaced: each dataset's gd50 position must be within 0.7 arcsec (about half a large-slicer slice) of the position stored in its test, from the 2026-12-11 reductions.  The old test required the KCWI and KCRM positions to agree within 2 arcsec (they differ by 1.58), so it needed both datasets |
+| `vet/test_datacube.py::test_coadd_datacube` | `keck_kcwi/small_bh2_4200/vet/test_datacube.py::test_coadd_datacube` | runs in scratch (it wrote the cubes and the sensitivity function into the working directory, and deleted them); the `.sens` file from the dataset directory |
+| `vet/test_datacube.py::test_residuals` | `keck_kcwi/small_bh2_4200/vet/test_datacube.py::test_residuals` | still disabled, now with `skip` (it returned at once) for Issue 1951; runs in scratch |
+| `vet/test_scattlight.py::test_scattlight_keckkcwi` | `keck_kcwi/small_bh2_4200/vet/test_scattlight.py::test_scattlight` | the ESI test stays (batch C).  The logic moved to `helpers.scattlight` |
+| `vet/test_ncpu.py` (5 tests, parametrized) | `mmt_binospec/Longslit_G1000/vet/test_ncpu.py`, the same 5 tests | split; the `keck_deimos` case stays |
+| `vet/test_binospec_ifu.py::test_binospec_ifu_cube_from_spec1d` | `mmt_binospec_ifu/G270/vet/test_datacube.py::test_cube_from_spec1d` | writes the cube to scratch (it wrote into the products' `Science`, and deleted it) |
+| `vet/test_binospec_ifu.py::test_binospec_ifu_extract` | `mmt_binospec_ifu/G270/vet/test_datacube.py::test_extract` | writes the spectrum to scratch, as above |
+| `vet/test_binospec_ifu.py::test_binospec_ifu_sky_fiber_skymodel` | `mmt_binospec_ifu/G270_Sky/vet/test_skysub.py::test_sky_fiber_skymodel` | |
+| `vet/test_binospec_ifu.py::test_binospec_ifu_joint_fit_fiber_selection` | `mmt_binospec_ifu/G270/vet/test_skysub.py::test_joint_fit_fibers`, `mmt_binospec_ifu/G270_Sky/vet/test_skysub.py::test_joint_fit_fibers` | split, one check per dataset: science fibers used with `joint_fit_use_sci = True`, none with False.  Uses `helpers.fiber_skysub`; the `run_pypeit` log by name |

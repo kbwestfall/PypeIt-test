@@ -70,18 +70,3 @@ def test_scattlight_keckesi(redux_out):
 
     # Check the residuals
     scattlight_resid(droot, par, tol=0.1)
-
-
-def test_scattlight_keckkcwi(redux_out):
-    """ Calculate the residuals of the scattered light subtraction for Keck/KCWI """
-    droot = os.path.join(redux_out,
-                         'keck_kcwi',
-                         'small_bh2_4200',
-                         'Calibrations')
-
-    # Grab the spectrograph and parset
-    spec = load_spectrograph("keck_kcwi")
-    par = spec.default_pypeit_par()
-
-    # Check the residuals
-    scattlight_resid(droot, par, tol=0.1)

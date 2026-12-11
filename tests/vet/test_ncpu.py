@@ -109,7 +109,8 @@ def _registered_setups():
 #: setups whose tests moved into their dataset directories (see
 #: ``tests/MIGRATION.md``) are left out.
 NCPU_SETUPS = [
-    s for s in _registered_setups() if s != ('keck_lris_blue', 'multi_600_4000_slitmask')
+    s for s in _registered_setups()
+    if s not in [('keck_lris_blue', 'multi_600_4000_slitmask'), ('mmt_binospec', 'Longslit_G1000')]
 ]
 
 #: Subdirectory holding the parallel reduction; see

@@ -112,9 +112,9 @@ listing must match the current output of `pypeit_test -h`.
     only with `--redux_out`.
   - `helpers/` — logic shared by the tests of more than one dataset, by topic
     (`images.py`, `setups.py`, `quicklook.py`, `step_by_step.py`, `wavecalib.py`,
-    `echelle.py`, `slitmask.py`, `flexure.py`, `ncpu.py`, …).  Each helper module has a harness
-    test module, `tests/test_helpers_<topic>.py`, that shows its
-    checks pass *and* fail.
+    `echelle.py`, `slitmask.py`, `flexure.py`, `ncpu.py`, `fluxing.py`, `datacube.py`,
+    `scattlight.py`, `fiber_skysub.py`, …).  Each helper module has a harness test
+    module, `tests/test_helpers_<topic>.py`, that shows its checks pass *and* fail.
   - `runner.py` — the `pypeit_test` command: argument parsing, and the old engine's
     orchestration, threading and reporting.  The two engines run side by side until
     the new one is the default (the plan's Phase 9).
