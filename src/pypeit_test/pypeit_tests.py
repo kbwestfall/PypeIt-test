@@ -350,7 +350,8 @@ class PypeItReduceNcpuTest(PypeItReduceTest):
     :data:`NCPU_SUBDIR` subdirectory of the setup's redux directory rather than
     into the directory itself, so neither overwrites the other.
 
-    ``tests/vet/test_ncpu.py`` compares the two.
+    The ``vet/test_ncpu.py`` tests of these datasets compare the two (see
+    :mod:`pypeit_test.helpers.ncpu`).
 
     Args:
         setup (:class:`~pypeit_test.runner.TestSetup`):
@@ -376,7 +377,7 @@ class PypeItReduceNcpuTest(PypeItReduceTest):
         # an existing spec1d/spec2d rather than replacing it, so re-running into
         # a directory that already holds products duplicates every object --
         # which would then show up as a bogus serial/parallel mismatch in
-        # tests/vet/test_ncpu.py rather than as the stale state it is.
+        # the datasets' vet/test_ncpu.py rather than as the stale state it is.
         if self.ncpu_dir.is_dir():
             shutil.rmtree(self.ncpu_dir)
         self.ncpu_dir.mkdir(parents=True)

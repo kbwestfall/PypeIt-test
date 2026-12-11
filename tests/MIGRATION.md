@@ -167,3 +167,21 @@ string literal) and reads the retired `Cooked` directory; it is left for Phase 6
 | `vet/test_binospec_ifu.py::test_binospec_ifu_extract` | `mmt_binospec_ifu/G270/vet/test_datacube.py::test_extract` | writes the spectrum to scratch, as above |
 | `vet/test_binospec_ifu.py::test_binospec_ifu_sky_fiber_skymodel` | `mmt_binospec_ifu/G270_Sky/vet/test_skysub.py::test_sky_fiber_skymodel` | |
 | `vet/test_binospec_ifu.py::test_binospec_ifu_joint_fit_fiber_selection` | `mmt_binospec_ifu/G270/vet/test_skysub.py::test_joint_fit_fibers`, `mmt_binospec_ifu/G270_Sky/vet/test_skysub.py::test_joint_fit_fibers` | split, one check per dataset: science fibers used with `joint_fit_use_sci = True`, none with False.  Uses `helpers.fiber_skysub`; the `run_pypeit` log by name |
+
+## Phase 6, batch A: `keck_deimos`
+
+| Old test | New location | Notes |
+|---|---|---|
+| `vet/test_wavelengths.py::test_deimos` | `keck_deimos/<setup>/vet/test_wavelengths.py::test_wavelength_rms`, for `1200B_LVM_5200`, `600ZD_M_6500`, `900ZD_LVM_5500` | split, one test per dataset, each with its old index and threshold; uses `helpers.wavecalib.check_wavecalib_rms` |
+| `vet/test_collate1d.py::test_collate_1d` | `keck_deimos/830G_M_8500/vet/test_collate1d.py::test_collate_1d` | `requires_steps('collate1d')` |
+| `vet/test_scripts.py::test_collate_1d` | `keck_deimos/830G_M_8500/vet/test_scripts.py::test_collate_1d` | the rest of the split (see the pilot); the `.collate1d` file and the script's outputs in scratch (it changed into `tmp_path` and didn't change back) |
+| `vet/test_scripts.py::test_rectify_2dspec` | `keck_deimos/600ZD_tilted/vet/test_scripts.py::test_rectify_2dspec` | parametrized by rotation; rectifies a copy of the spec2d file in scratch (it wrote into the products' `Science`, and deleted the output); the spec2d file by pattern, without its time stamp |
+| `vet/test_flexure.py::test_spat_flexure_science` | `keck_deimos/830G_LVM_8400/vet/test_flexure.py::test_spat_flexure_science` | split; the `keck_hires` and `keck_esi` parts stay (batch C).  Uses `helpers.flexure.check_spat_flexure_science` |
+| `vet/test_flexure.py::test_flex_multi` | `keck_deimos/830G_M_8500/vet/test_flexure.py::test_flex_multi` | writes to scratch (it wrote into PypeIt's `tests/files`); the spec1d file by pattern |
+| `vet/test_quicklook.py::test_keck_deimos_ql` | `keck_deimos/600ZD_M_6500/vet/test_quicklook.py::test_ql_maskid`, `test_ql_slitspatnum` | split by run; `requires_steps('ql')`; uses `helpers.quicklook.check_ql_products` |
+| `vet/test_step_by_step.py::test_keck_deimos` | `keck_deimos/600ZD_tilted/vet/test_step_by_step.py::test_step_by_step` | `requires_steps('step_by_step')`; uses `helpers.step_by_step.compare_science_frames` |
+| `vet/test_ncpu.py` (5 tests, parametrized) | `keck_deimos/830G_M_8500/vet/test_ncpu.py`, the same 5 tests | the last case; `vet/test_ncpu.py` is deleted, with `test_ncpu_registration_matches_dev_suite`, which only checked that module's fallback list |
+| `vet/test_slitmask.py::test_assign_maskinfo_add_missing` | `keck_deimos/830G_M_8500/vet/test_slitmask.py::test_assign_maskinfo_add_missing` | the rest of the split (see batch D); uses `helpers.slitmask.recover_maskdef_info`; the spec1d file by pattern |
+| `vet/test_slitmask.py::test_deimosslitmask` | `keck_deimos/830G_M_8500/unit/test_slitmask.py::test_deimos_slitmask` | reads only the raw data, so it is a unit test |
+| `vet/test_slitmask.py::test_deimos_flipped_slitpa` | `keck_deimos/600ZD_M_6500/vet/test_slitmask.py::test_deimos_flipped_slitpa` | the spec1d file by pattern, without its time stamp |
+| `vet/test_slitmask.py::test_dith_obs` (commented out) | not migrated | reads the `Cooked` directory, which no longer exists; left commented out in `vet/test_slitmask.py` until decided |

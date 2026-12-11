@@ -1,4 +1,4 @@
-import os, sys
+import sys
 import numpy as np
 from pathlib import Path
 
@@ -8,25 +8,6 @@ from pypeit.wavecalib import WaveCalib
 import pytest
 from IPython import embed
 
-
-def test_deimos(redux_out):
-
-    for setup, index, rms, mosaic in zip(
-        ['1200B_LVM_5200', '600ZD_M_6500', '900ZD_LVM_5500'],
-        [3, 1, 1],
-        [0.15, 0.35, 0.1],
-        ['MSC03', 'MSC03', 'MSC03']
-        ):
-        setupID = 'A_0'
-        # Check that spatial flexure shift was set!
-        file_path = os.path.join(redux_out,
-                             'keck_deimos',
-                             setup,
-                             'Calibrations',
-                             f'WaveCalib_{setupID}_{mosaic}.fits')
-        # Load
-        waveCalib = WaveCalib.from_file(file_path)
-        assert waveCalib.wv_fits[index].rms < rms, f'RMS of keck_deimos {setup} is too high!'
 
 def test_keck_hires(redux_out):
 
