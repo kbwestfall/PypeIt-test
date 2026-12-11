@@ -16,8 +16,9 @@ def test_sampling_factors(dataset):
     coadd2d_file = inputfiles.Coadd2DFile.from_file(
         str(dataset.config.directory / COADD2D_FILE)
     )
-    # Read the spec2d files of this reduction
-    coadd2d_file.file_paths = [str(dataset.products_dir / 'Science')]
+    # Read the spec2d files of this reduction.  The paths must be Path objects:
+    # Coadd2DFile joins them to the file names with the / operator.
+    coadd2d_file.file_paths = [dataset.products_dir / 'Science']
     _, par, _ = coadd2d_file.get_pypeitpar(pypeit_fits=True)
 
     # The parameters set by the .coadd2d file
