@@ -41,9 +41,8 @@ module checks that doing so does not change the reduction.
     compared numerically at all while `Issue 2208`_ stands: two *serial* runs of
     this setup differ by up to **350 sigma** in ``OPT_COUNTS``, so any threshold
     loose enough to pass would be far too loose to catch a real bug.  They are
-    covered by :func:`test_ncpu_flux_arrays_identical`, which is marked
-    ``xfail`` and will start passing -- and should then be un-marked -- once
-    `Issue 2208`_ is fixed.
+    covered by :func:`test_ncpu_flux_arrays_identical`, which requires them to
+    be identical now that `Issue 2208`_ is fixed (PypeIt commit ``e7b71d8``).
 
 .. _Issue 2208: https://github.com/pypeit/PypeIt/issues/2208
 
@@ -385,9 +384,6 @@ def test_ncpu_spec2d_geometry_agrees(redux_out, instrument, setup):
             + '\n  '.join(bad[:20])
 
 
-@pytest.mark.xfail(reason='PypeIt is not reproducible run-to-run on multi-slit data; '
-                          'see https://github.com/pypeit/PypeIt/issues/2208',
-                   strict=False)
 @pytest.mark.parametrize('instrument,setup', NCPU_SETUPS)
 def test_ncpu_flux_arrays_identical(redux_out, instrument, setup):
     """
@@ -395,9 +391,8 @@ def test_ncpu_flux_arrays_identical(redux_out, instrument, setup):
 
     This is what detector parallelism is *designed* to deliver, and it holds on
     deterministic data (``shane_kast_blue`` is bit-identical between
-    ``--ncpu 1`` and ``--ncpu 2``).  It cannot hold here while Issue 2208
-    stands, so this is marked ``xfail``; when that issue is fixed this test
-    should start passing and the marker should be removed.
+    ``--ncpu 1`` and ``--ncpu 2``), and on multi-slit data since the fix for
+    Issue 2208 (PypeIt commit ``e7b71d8``).
     """
     serial_dir, par_dir = _science_dirs(redux_out, instrument, setup)
 

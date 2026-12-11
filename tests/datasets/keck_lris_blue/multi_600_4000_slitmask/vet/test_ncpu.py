@@ -27,10 +27,5 @@ def test_ncpu_spec2d_geometry_agrees(dataset):
     ncpu.check_spec2d_geometry_agrees(dataset)
 
 
-@pytest.mark.xfail(
-    reason='PypeIt is not reproducible run-to-run on multi-slit data; see '
-           'https://github.com/pypeit/PypeIt/issues/2208',
-    strict=False
-)
 def test_ncpu_flux_arrays_identical(dataset):
     ncpu.check_flux_arrays_identical(dataset)

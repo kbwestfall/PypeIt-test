@@ -7,14 +7,14 @@ checks here compare such a reduction with the serial one.
 
 .. note::
 
-    These tests deliberately do **not** require bit-identical products, even
-    though detector parallelism is designed to be exact.  PypeIt is currently
-    not reproducible run-to-run on multi-slit data at all: edge centroiding
-    returns a value differing by one float32 ULP from bit-identical input, and
-    the sigma-clipped iterative fits downstream amplify that into visibly
-    different sky models.  See `Issue 2208`_.  Two *serial* runs of a multi-slit
-    setup differ by as much as a serial/parallel pair does, so an exact comparison
-    here would be a test of that bug rather than of the parallelism.
+    Detector parallelism is designed to be exact, but these checks were written
+    while PypeIt was not reproducible run-to-run on multi-slit data: edge
+    centroiding returned a value differing by one float32 ULP from bit-identical
+    input, and the sigma-clipped iterative fits downstream amplified that into
+    visibly different sky models (`Issue 2208`_, fixed by PypeIt commit
+    ``e7b71d8``).  Two *serial* runs of a multi-slit setup then differed by as
+    much as a serial/parallel pair did, so most of the checks compare with a
+    tolerance rather than exactly.
 
     What *is* asserted here is chosen by measurement rather than by guesswork.
     The structural properties are asserted exactly, because they are what the
@@ -37,13 +37,11 @@ checks here compare such a reduction with the serial one.
     right slice of the payload, which is what detector parallelism could get
     wrong; misrouting would change them by order unity, not by 1e-5.
 
-    The flux-like arrays (``OPT_COUNTS``, ``SKYMODEL``, ``OBJMODEL``) cannot be
-    compared numerically at all while `Issue 2208`_ stands: two *serial* runs of
-    a multi-slit setup differ by up to **350 sigma** in ``OPT_COUNTS``, so any threshold
-    loose enough to pass would be far too loose to catch a real bug.  They are
-    covered by :func:`check_flux_arrays_identical`, whose tests are marked
-    ``xfail``; they will start passing -- and should then be un-marked -- once
-    `Issue 2208`_ is fixed.
+    The flux-like arrays (``OPT_COUNTS``, ``SKYMODEL``, ``OBJMODEL``) could not
+    be compared numerically at all before the fix: two *serial* runs of a
+    multi-slit setup differed by up to **350 sigma** in ``OPT_COUNTS``.  Now
+    that the reductions are reproducible, :func:`check_flux_arrays_identical`
+    requires them to be identical.
 
 .. _Issue 2208: https://github.com/pypeit/PypeIt/issues/2208
 
@@ -374,8 +372,8 @@ def check_flux_arrays_identical(dataset):
 
     This is what detector parallelism is *designed* to deliver, and it holds on
     deterministic data (``shane_kast_blue`` is bit-identical between ``--ncpu 1``
-    and ``--ncpu 2``).  It cannot hold on multi-slit data while Issue 2208 stands,
-    so tests calling it are marked ``xfail``.
+    and ``--ncpu 2``), and on multi-slit data since the fix for Issue 2208 (PypeIt
+    commit ``e7b71d8``).
 
     Parameters
     ----------
