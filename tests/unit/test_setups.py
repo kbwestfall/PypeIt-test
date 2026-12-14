@@ -14,68 +14,10 @@ from configobj import ConfigObj
 
 from pypeit.metadata import PypeItMetaData
 from pypeit.par import PypeItPar
-from pypeit.scripts.setup import Setup
-from pypeit.scripts.chk_for_calibs import ChkForCalibs
 from pypeit.spectrographs.util import load_spectrograph
 from pypeit import pypeitsetup
 from pypeit import inputfiles
 from pypeit_test import paths
-
-
-def expected_file_extensions():
-    return ['.sorted', '.obslog', '.pypeit', '.calib']
-
-
-def files_are_expected(path):
-    files = sorted(list(path.glob('*')))
-    expected = expected_file_extensions()
-    assert np.all([f.suffix in expected for f in files]), \
-            'File produced that does not have an expected extension'
-
-
-def generic_setup_test(spec, setup, cfg=None, prefix=None, extension=None):
-    # Define the path with the raw data
-    # TODO: Make the path structure of these instruments the same as the rest!!
-    if 'vlt_xshooter' in spec:
-        spec_dir = 'vlt_xshooter'
-    else:
-        spec_dir = spec
-    data_root = paths.root_dir().absolute() / 'RAW_DATA' / spec_dir / setup
-    assert data_root.exists(), 'TEST ERROR: Raw data path does not exist'
-    if prefix is not None:
-        data_root /= prefix
-
-    # Define the output directory and remove it if it already exist
-    match cfg:
-        case None:
-            outdir = 'setup_files'
-        case 'all':
-            outdir = f'{spec}_A'
-        case _:
-            outdir = f'{spec}_{cfg}'
-    setup_path = Path().absolute() / outdir
-    if setup_path.exists():
-        shutil.rmtree(setup_path)
-
-    args = ['-r', str(data_root), '-s', spec]
-    if extension is not None:
-        args += ['--extension', extension]
-    if cfg is not None:
-        args += ['-c', cfg]
-    pargs = Setup.parse_args(args)
-    Setup.main(pargs)
-
-    assert setup_path.exists(), 'No setup_files directory created'
-    files_are_expected(setup_path)
-
-    # Clean-up
-    shutil.rmtree(setup_path)
-
-
-def test_setup_keck_lris_red_mark4():
-    spec = 'keck_lris_red_mark4'
-    setup = 'long_400_8500_d560'
-    generic_setup_test(spec, setup)
 
 
 def test_setup_keck_lris_red_mark4_multiconfig():
@@ -115,12 +57,6 @@ def test_setup_keck_lris_red_mark4_multiconfig():
         assert np.all(pypeitFile.data['calib'].astype(str) == c), 'Calibration group is wrong'
     # Clean-up
     shutil.rmtree(output_path)
-
-
-def test_setup_keck_lris_red():
-    spec = 'keck_lris_red'
-    setup = 'multi_400_8500_d560'
-    generic_setup_test(spec, setup)
 
 
 def test_setup_keck_lris_red_multiconfig():
@@ -163,12 +99,6 @@ def test_setup_keck_lris_red_multiconfig():
     # Clean-up
     shutil.rmtree(output_path)
 
-def test_setup_keck_lris_red_orig():
-    spec = 'keck_lris_red_orig'
-    setup = 'long_300_5000'
-    generic_setup_test(spec, setup)
-
-
 def test_setup_keck_lris_red_orig_multiconfig():
     # Dev suite directory
     dev_root = paths.root_dir().absolute()
@@ -208,12 +138,6 @@ def test_setup_keck_lris_red_orig_multiconfig():
         assert Path(pypeitFile.file_paths[0]).name == d, 'Wrong dataset'
     # Clean-up
     shutil.rmtree(output_path)
-
-
-def test_setup_keck_lris_blue():
-    spec = 'keck_lris_blue'
-    setup = 'multi_600_4000_d560'
-    generic_setup_test(spec, setup)
 
 
 def test_setup_keck_lris_blue_multiconfig():
@@ -257,12 +181,6 @@ def test_setup_keck_lris_blue_multiconfig():
     shutil.rmtree(output_path)
 
 
-def test_setup_keck_lris_blue_orig():
-    spec = 'keck_lris_blue_orig'
-    setup = 'long_600_4000_d500'
-    generic_setup_test(spec, setup)
-
-
 def test_setup_keck_lris_blue_orig_multiconfig():
     # Dev suite directory
     dev_root = paths.root_dir().absolute()
@@ -302,18 +220,6 @@ def test_setup_keck_lris_blue_orig_multiconfig():
         assert Path(pypeitFile.file_paths[0]).name == d, 'Wrong dataset'
     # Clean-up
     shutil.rmtree(output_path)
-
-
-def test_setup_shane_kast_red():
-    spec = 'shane_kast_red'
-    setup = '600_7500_d55_ret'
-    generic_setup_test(spec, setup)
-
-
-def test_setup_keck_deimos():
-    spec = 'keck_deimos'
-    setup = '830G_M_8600'
-    generic_setup_test(spec, setup)
 
 
 def test_setup_keck_deimos_multiconfig():
@@ -405,12 +311,6 @@ def test_setup_keck_deimos_multiconfig_clean():
     ps.fitstbl.clean_configurations()
     # Those two frames should have been removed
     assert len(ps.fitstbl) == 23, 'Incorrect number of table rows.'
-
-
-def test_setup_keck_mosfire():
-    spec = 'keck_mosfire'
-    setup = 'J_multi'
-    generic_setup_test(spec, setup)
 
 
 def test_setup_keck_mosfire_multiconfig():
@@ -540,12 +440,6 @@ def test_setup_keck_hires_multiconfig():
     shutil.rmtree(output_path)
 
 
-def test_setup_keck_nires():
-    spec = 'keck_nires'
-    setup = 'ABBA_wstandard'
-    generic_setup_test(spec, setup)
-
-
 def test_setup_keck_nires_comb():
 
     dev_root = paths.root_dir().absolute()
@@ -596,152 +490,3 @@ def test_setup_keck_nires_comb():
 
     if output_path.exists():
         shutil.rmtree(output_path)
-
-
-def test_setup_keck_nirspec():
-    spec = 'keck_nirspec_low'
-    setup = 'LOW_NIRSPEC-1'
-    generic_setup_test(spec, setup)
-
-
-def test_setup_magellan_mage():
-    spec = 'magellan_mage'
-    setup = '1x1'
-    generic_setup_test(spec, setup)
-
-def test_setup_magellan_fire():
-    spec = 'magellan_fire'
-    setup = 'FIRE'
-    generic_setup_test(spec, setup)
-
-
-def test_setup_wht_isis_blue():
-    spec = 'wht_isis_blue'
-    setup = 'long_R300B_d5300'
-    generic_setup_test(spec, setup)
-
-
-def test_setup_vlt_xshooter_uvb():
-    spec = 'vlt_xshooter_uvb'
-    setup = 'UVB_1x1'
-    prefix = 'XSHO'
-    generic_setup_test(spec, setup, prefix=prefix)
-
-
-def test_setup_vlt_xshooter_vis():
-    spec = 'vlt_xshooter_vis'
-    setup = 'VIS_1x1'
-    prefix = 'XSHO'
-    generic_setup_test(spec, setup, prefix=prefix)
-
-
-def test_setup_vlt_xshooter_nir():
-    spec = 'vlt_xshooter_nir'
-    setup = 'NIR'
-    prefix = 'XSHO'
-    generic_setup_test(spec, setup, prefix=prefix)
-
-
-def test_setup_gemini_gnirs():
-    spec = 'gemini_gnirs_echelle'
-    setup = '32_SB_SXD'
-    prefix = 'cN'
-    generic_setup_test(spec, setup, prefix=prefix)
-
-
-def test_setup_not_alfosc():
-    spec = 'not_alfosc'
-    setup = 'grism4'
-    prefix = 'ALD'
-    generic_setup_test(spec, setup, prefix=prefix)
-    generic_setup_test(spec, setup, cfg='A', prefix=prefix)
-
-
-def test_setup_vlt_fors2():
-    spec = 'vlt_fors2'
-    setup = '300I'
-    prefix = 'FORS2'
-    generic_setup_test(spec, setup, prefix=prefix)
-
-    # Now chk calib
-    data_root = paths.root_dir().absolute() / 'RAW_DATA' / spec / setup / prefix
-    pargs = ChkForCalibs.parse_args([str(data_root), '-s', 'vlt_fors2'])
-    answers, ps = ChkForCalibs.main(pargs)
-    assert answers['pass'][0], 'A must pass!'
-
-def test_setup_apf_levy():
-    spec = 'apf_levy'
-    setup = 'W_decker'
-    generic_setup_test(spec, setup)
-
-def test_setup_ldt_deveny():
-    spec = 'ldt_deveny'
-    # Run through all setups
-    for i in range(1,10):
-        setup = f'DV{i}'
-        generic_setup_test(spec, setup)
-        generic_setup_test(spec, setup, cfg='A')
-
-
-def test_setup_param_block():
-    """This test is for the "-p" option to pypeit_setup
-
-    Use LDT/DeVeny::DV8 as a test case
-    """
-    # Define the output directory and remove it if it already exist
-    setup_path = Path().absolute() / 'ldt_deveny_A'
-    if setup_path.exists():
-        shutil.rmtree(setup_path)
-
-    # Test this with LDT/DeVeny::DV8
-    data_root = paths.root_dir().absolute() / 'RAW_DATA' / 'ldt_deveny' / 'DV8'
-    assert data_root.exists(), 'TEST ERROR: Raw data path does not exist'
-
-    # Create a temp file containing the extra parameters to be read in
-    test_pars = [
-        "[calibrations]",
-        "  [[slitedges]]",
-        "    minimum_slit_length = 45",
-        "  [[flatfield]]",
-        "    pixelflat_min_wave = 4200",
-        "[reduce]",
-        "  [[findobj]]",
-        "    find_fwhm = 6.0",
-        "  [[extraction]]",
-        "    use_user_fwhm = True",
-    ]
-    parblock_fn = Path().absolute() / 'xtra_params.txt'
-    with open(parblock_fn, 'w', encoding='utf-8') as par_fobj:
-        par_fobj.writelines([f"{l}\n" for l in test_pars])
-
-    # Test the ability to read in the extra parameters
-    args = ['-r', str(data_root), '-s', 'ldt_deveny', '-p', str(parblock_fn) , '-c', 'A']
-    pargs = Setup.parse_args(args)
-    Setup.main(pargs)
-
-    # Read in the xtra_pars and the created PypeIt file
-    # NOTE: strip whitespace from both ends because indent size doesn't matter
-    with open(parblock_fn, 'r', encoding='utf-8') as par_fobj:
-        xtra_pars = [l.strip() for l in par_fobj.readlines()]
-    with open(setup_path / 'ldt_deveny_A.pypeit', 'r', encoding='utf-8') as pypeit_fobj:
-        pypeit_file = [l.strip() for l in pypeit_fobj.readlines()]
-
-    # Check that each of the `xtra_pars` is in the created PypeIt file
-    for par in xtra_pars:
-        assert par in pypeit_file, 'TEST ERROR: user-requested parameter not in created PypeIt file'
-
-    # Run a setup WITHOUT the extra parameter block, and make sure the `xtra_pars` are NOT in it
-    args = ['-r', str(data_root), '-s', 'ldt_deveny', '-c', 'A']
-    pargs = Setup.parse_args(args)
-    Setup.main(pargs)
-    with open(setup_path / 'ldt_deveny_A.pypeit', 'r', encoding='utf-8') as pypeit_fobj:
-        pypeit_file = [l.strip() for l in pypeit_fobj.readlines()]
-    for par in xtra_pars:
-        assert par not in pypeit_file, 'TEST ERROR: user-requested parameter found in vanilla PypeIt file'
-
-    # Clean-up
-    shutil.rmtree(setup_path)
-    parblock_fn.unlink()
-
-
-# TODO: Add other instruments!

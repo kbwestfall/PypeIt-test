@@ -213,3 +213,150 @@ read as data-only datasets (no steps; the registry's `_data_only_setups`):
 and `wht_isis_blue/long_R300B_d5300`.  It also lets a unit test read the raw data of the
 datasets in its dataset's `depends_on` (`requires_datasets`), for the tests that combine
 several setups and can't be split.
+
+## Phase 7, batch 2: the generic sweeps
+
+`unit/test_load_images.py`, `unit/test_construct_basename.py` and
+`unit/test_spectrographs.py` moved whole; `unit/test_setups.py` keeps only its tests that
+combine several setups (batch 3).  Each case became a short test in its dataset's
+`unit/test_load_images.py`, `unit/test_spectrographs.py` (file search, raw-image and
+bad-pixel-mask shapes, output basenames, the Hamspec detector eras) or
+`unit/test_setups.py`, calling `helpers.images`, `helpers.spectrographs` or
+`helpers.setups`.  The loops over independent setups (the X-Shooter VIS frames, the
+Hamspec eras, DeVeny DV1-DV9) were split, one test per setup.
+
+| Old test | New location | Notes |
+|---|---|---|
+| `unit/test_load_images.py::test_load_deimos` | `keck_deimos/830G_L_8400/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_lris` | `keck_lris_blue/long_400_3400_d560/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_nires` | `keck_nires/ABBA_wstandard/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_nirspec` | `keck_nirspec_low/LOW_NIRSPEC-1/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_vlt_xshooter_uvb` | `vlt_xshooter/UVB_1x1/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_vlt_xshooter_vis` | `vlt_xshooter/VIS_1x1/unit/test_load_images.py::test_load_image` | split; uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_vlt_xshooter_vis` | `vlt_xshooter/VIS_2x1/unit/test_load_images.py::test_load_image` | split; uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_vlt_xshooter_vis` | `vlt_xshooter/VIS_2x2/unit/test_load_images.py::test_load_image` | split; uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_vlt_xshooter_nir` | `vlt_xshooter/NIR/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_gnirs` | `gemini_gnirs_echelle/32_SB_SXD/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_mage` | `magellan_mage/1x1/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_gmos` | `gemini_gmos/GS_HAM_R400_700/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_osiris` | `gtc_osiris/R2500R/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_int_ids` | `int_ids_eev10/INT_20201218/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_bok` | `bok_bc/600/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_efosc2` | `ntt_efosc2/gr6/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_goodman` | `soar_goodman_red/M2/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_deveny` | `ldt_deveny/DV2/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_fire` | `magellan_fire/FIRE/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_modspec` | `mdm_modspec/Echelle/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_apf_levy` | `apf_levy/W_decker/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_load_images.py::test_load_mmt_binospec` | `mmt_binospec/Multislit_G270/unit/test_load_images.py::test_load_image` | uses `helpers.images.grab_img`; now checks the image dimensions |
+| `unit/test_spectrographs.py::test_filesearch` | `aat_uhrf/3875/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `bok_bc/300/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `gemini_flamingos2/HK_HK/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `gemini_gnirs_echelle/32_SB_SXD/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `gemini_gnirs_ifu/LR_IFU_32mm/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `gtc_osiris/R1000B/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_deimos/1200B_LVM_5200/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_esi/1arc_1x1/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_hires/HS1700+6416_H45aH_RED_B2_ECH_0.00_XD_-0.00_1x2/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_kcrm/low_rl/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_kcwi/medium_bl/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_lris_blue/long_400_3400_d560/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_lris_blue_orig/long_600_4000_d500/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_lris_red/long_150_7500_d560/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_lris_red_mark4/long_400_8500_d560/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_lris_red_orig/long_1200_7500_d560/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_mosfire/J2_long/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_nires/ABBA_wstandard/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `keck_nirspec_high/Hband/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `ldt_deveny/DV6/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `magellan_fire/FIRE/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `magellan_mage/1x1/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `mdm_modspec/Echelle/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `mmt_binospec/Longslit_G600/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `mmt_bluechannel/300l/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `mmt_mmirs/HK_zJ/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `not_alfosc/grism10/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `ntt_efosc2/gr4/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `p200_dbsp_blue/1200_5000_d55/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `p200_dbsp_red/1200_7100_d68/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `p200_tspec/TSPEC/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `shane_hamspec/Hamilton/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `shane_hamspec/Hamilton_e2v/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `shane_kast_blue/452_3306_d57/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `shane_kast_red/1200_5000_d57/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `soar_goodman_blue/M1/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `tng_dolores/LRB/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `vlt_fors2/300I/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `vlt_sinfoni/K_0.8/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `vlt_uves_blue/346/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `vlt_uves_red/760/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_filesearch` | `wht_isis_blue/long_R300B_d5300/unit/test_spectrographs.py::test_find_raw_files` | split, one test per row of the table; uses `helpers.spectrographs.check_file_search` |
+| `unit/test_spectrographs.py::test_mdm_osmos` | `mdm_osmos/MDM4K/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_gemini_flamingos` | `gemini_flamingos2/HK_HK/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_gemini_gnirs` | `gemini_gnirs_echelle/32_SB_SXD/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm`; the spectrograph is `gemini_gnirs_echelle`, not the GNIRS base class, which has no name |
+| `unit/test_spectrographs.py::test_lbt_luci_ii` | `lbt_luci/LUCI-II/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_lbt_luci_i` | `lbt_luci/LUCI-I/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_gemini_gmos_gmossham` | `gemini_gmos/GS_HAM_R400_700/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_gemini_gmos_gmossham_mosaic` | `gemini_gmos/GS_HAM_R400_700/unit/test_spectrographs.py::test_read_raw_and_bpm_mosaic` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_magellanfire_echelle` | `magellan_fire/FIRE_Echelle/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_magellanfire_long` | `magellan_fire/FIRE_Long/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_keckdeimos` | `keck_deimos/830G_L_8400/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_kecklrisblue` | `keck_lris_blue/long_400_3400_d560/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_kecklrisred` | `keck_lris_red/long_600_7500_d560/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_kecknirspec` | `keck_nirspec_low/LOW_NIRSPEC-1/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_shanekastredret` | `shane_kast_red/600_7500_d55_ret/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_vltxshooteruvb` | `vlt_xshooter/UVB_1x1/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_vltxshootervis` | `vlt_xshooter/VIS_1x1/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_spectrographs.py::test_vltxshooternir` | `vlt_xshooter/NIR/unit/test_spectrographs.py::test_read_raw_and_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_construct_basename.py::test_construct_basename_aat_uhrf` | `aat_uhrf/3875/unit/test_spectrographs.py::test_construct_basename` | uses `helpers.spectrographs.construct_basename`; the separate checks that the extension is stripped are implied by the equality |
+| `unit/test_construct_basename.py::test_construct_basename_wht_isis_blue` | `wht_isis_blue/long_R300B_d5300/unit/test_spectrographs.py::test_construct_basename` | uses `helpers.spectrographs.construct_basename`; the separate checks that the extension is stripped are implied by the equality |
+| `unit/test_construct_basename.py::test_construct_basename_gemini_gnirs` | `gemini_gnirs_echelle/10_LB_SXD/unit/test_spectrographs.py::test_construct_basename` | uses `helpers.spectrographs.construct_basename`; the separate checks that the extension is stripped are implied by the equality |
+| `unit/test_construct_basename.py::test_construct_basename_gemini_gmos_fitsgz` | `gemini_gmos/GS_HAM_R400_700/unit/test_spectrographs.py::test_construct_basename` | uses `helpers.spectrographs.construct_basename`; the separate checks that the extension is stripped are implied by the equality |
+| `unit/test_construct_basename.py::test_construct_basename_gemini_gmos_fitsbz2` | `gemini_gmos/GS_HAM_R400_795_SENS/unit/test_spectrographs.py::test_construct_basename` | uses `helpers.spectrographs.construct_basename`; the separate checks that the extension is stripped are implied by the equality |
+| `unit/test_construct_basename.py::test_construct_basename_soar_goodman` | `soar_goodman_red/M2/unit/test_spectrographs.py::test_construct_basename` | uses `helpers.spectrographs.construct_basename`; the separate checks that the extension is stripped are implied by the equality |
+| `unit/test_construct_basename.py::test_construct_basename_mdm_modspec` | `mdm_modspec/Echelle/unit/test_spectrographs.py::test_construct_basename` | uses `helpers.spectrographs.construct_basename`; the separate checks that the extension is stripped are implied by the equality |
+| `unit/test_spectrographs.py::test_shane_hamspec_era_archives` | `shane_hamspec/Hamilton/unit/test_spectrographs.py::test_era_archives` | split: the two eras were independent cases; uses `helpers.spectrographs.detector_and_echelle_archives` |
+| `unit/test_spectrographs.py::test_shane_hamspec_era_archives` | `shane_hamspec/Hamilton_e2v/unit/test_spectrographs.py::test_era_archives` | split: the two eras were independent cases; uses `helpers.spectrographs.detector_and_echelle_archives` |
+| `unit/test_setups.py::test_setup_keck_lris_red_mark4` | `keck_lris_red_mark4/long_400_8500_d560/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_keck_lris_red` | `keck_lris_red/multi_400_8500_d560/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_keck_lris_red_orig` | `keck_lris_red_orig/long_300_5000/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_keck_lris_blue` | `keck_lris_blue/multi_600_4000_d560/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_keck_lris_blue_orig` | `keck_lris_blue_orig/long_600_4000_d500/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_shane_kast_red` | `shane_kast_red/600_7500_d55_ret/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_keck_deimos` | `keck_deimos/830G_M_8600/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_keck_mosfire` | `keck_mosfire/J_multi/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_keck_nires` | `keck_nires/ABBA_wstandard/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_keck_nirspec` | `keck_nirspec_low/LOW_NIRSPEC-1/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_magellan_mage` | `magellan_mage/1x1/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_magellan_fire` | `magellan_fire/FIRE/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_wht_isis_blue` | `wht_isis_blue/long_R300B_d5300/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_vlt_xshooter_uvb` | `vlt_xshooter/UVB_1x1/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_vlt_xshooter_vis` | `vlt_xshooter/VIS_1x1/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_vlt_xshooter_nir` | `vlt_xshooter/NIR/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_gemini_gnirs` | `gemini_gnirs_echelle/32_SB_SXD/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_not_alfosc` | `not_alfosc/grism4/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_not_alfosc` | `not_alfosc/grism4/unit/test_setups.py::test_setup_cfg_A` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_vlt_fors2` | `vlt_fors2/300I/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_apf_levy` | `apf_levy/W_decker/unit/test_setups.py::test_setup` | uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV1/unit/test_setups.py::test_setup` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV1/unit/test_setups.py::test_setup_cfg_A` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV2/unit/test_setups.py::test_setup` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV2/unit/test_setups.py::test_setup_cfg_A` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV3/unit/test_setups.py::test_setup` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV3/unit/test_setups.py::test_setup_cfg_A` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV4/unit/test_setups.py::test_setup` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV4/unit/test_setups.py::test_setup_cfg_A` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV5/unit/test_setups.py::test_setup` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV5/unit/test_setups.py::test_setup_cfg_A` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV6/unit/test_setups.py::test_setup` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV6/unit/test_setups.py::test_setup_cfg_A` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV7/unit/test_setups.py::test_setup` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV7/unit/test_setups.py::test_setup_cfg_A` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV8/unit/test_setups.py::test_setup` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV8/unit/test_setups.py::test_setup_cfg_A` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV9/unit/test_setups.py::test_setup` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_ldt_deveny` | `ldt_deveny/DV9/unit/test_setups.py::test_setup_cfg_A` | split; uses `helpers.setups.check_pypeit_setup`; scratch |
+| `unit/test_setups.py::test_setup_param_block` | `ldt_deveny/DV8/unit/test_setups.py::test_setup_param_block` | scratch |
+| `unit/test_spectrographs.py::test_kecknires` | dropped | only instantiated the spectrograph, which PypeIt's `test_spectrographs.py::test_load_spectrograph` covers (decision 6) |
+| `unit/test_spectrographs.py::test_shanekastred` | dropped | as above |
+| `unit/test_spectrographs.py::test_tngdolores` | dropped | as above |
