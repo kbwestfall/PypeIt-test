@@ -130,7 +130,7 @@ All of the supported test test types are shown in the table below.
 Test Type     Description
 ============= ==============================================================================================================
 pypeit_tests  Runs the pytest tests installed with PypeIt in pypeit/tests. These tests are self contained and can run in CI. With ``-i`` or ``-s``, ``all`` leaves them out; they then run only if named.
-unit          Runs the pytest tests that need only raw data: ``tests/unit`` (old engine), or each dataset's ``unit/`` (new engine).
+unit          Runs each dataset's ``unit/`` tests, which need only raw data (new engine only).
 reduce        Runs the reduction tests that call run_pypeit directly.
 afterburn     Runs the PypeIt tests that directly call PypeIt post-reduction tools (e.g. flux calibration, coadding, etc). ``after`` is accepted as an alias.
 ql            Runs the Quick Look tests.
@@ -150,15 +150,15 @@ pytest run that collects no tests counts as failed.
 Running Unit and Vet tests separately
 -------------------------------------
 
-The unit and vet tests can also be run directly using pytest.  They are being moved
-into the dataset directories, as ``tests/datasets/<instrument>/<setup>/unit/`` and
-``vet/``; the unit tests not yet moved are in ``tests/unit`` (every vet test has
-moved).  Where each moved test went is listed in ``tests/MIGRATION.md``.
+The unit and vet tests can also be run directly using pytest.  They live in the dataset
+directories, as ``tests/datasets/<instrument>/<setup>/unit/`` and ``vet/``.  Where each
+test of the former ``tests/unit`` and ``tests/vet`` went is listed in
+``tests/MIGRATION.md``.
 
 - **Unit tests** need only the dataset's raw data.  Plain ``pytest``, run at the top
-  level, runs every unit test (and no harness tests): those of every dataset, and
-  ``tests/unit``.  It needs all of ``RAW_DATA``: a dataset's unit tests fail, naming the
-  missing directory, if its raw data is missing.  To run some, select them by path.
+  level, runs every unit test (and no harness tests): those of every dataset.  It needs
+  all of ``RAW_DATA``: a dataset's unit tests fail, naming the missing directory, if its
+  raw data is missing.  To run some, select them by path.
 - **Vet tests** check the products of an earlier run, so they need ``--redux_out``,
   the run's output directory.  Without it, directories named ``vet`` are not
   collected.
@@ -261,9 +261,7 @@ the same steps, from the same input files, into the same output directories.
 jobs run at once, the slowest first.  A job runs the dataset's own ``unit/`` tests (if
 it has any), its steps in dependency order, and its own ``vet/`` tests.  PypeIt's own
 tests (``pypeit_tests``) run once, before the jobs, unless ``-i`` or ``-s`` is given
-(see the test types above).  The unit tests not yet moved into
-the dataset directories, in ``tests/unit``, run only under the old engine.  With only
-``vet`` requested, a job runs no steps, and the vet tests check the products already in
+(see the test types above).  With only ``vet`` requested, a job runs no steps, and the vet tests check the products already in
 the output directory; a dataset that has never run there is reported as not run.
 
 - A step that fails skips only the steps that need its products; the dataset's other

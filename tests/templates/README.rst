@@ -85,8 +85,8 @@ Each test file in ``unit/`` and ``vet/`` covers one topic, and the usual names b
 keep datasets consistent and let one topic be run across datasets by path, e.g.
 ``pytest tests/datasets/*/*/vet/test_wavelengths.py``.  The names are a convention, not
 a rule: ``pypeit_test validate`` doesn't check them, and a dataset can have whatever
-other tests it needs.  The list mirrors the topic files of ``tests/unit/`` and the
-former ``tests/vet/``, and is updated as the unit tests are migrated.
+other tests it needs.  The list mirrors the topic files of the former ``tests/unit/``
+and ``tests/vet/``.
 
 ``unit/``:
 
@@ -100,6 +100,7 @@ test_metadata.py         Frame metadata and the ``fitstbl``
 test_setups.py           ``pypeit_setup`` and configuration identification
 test_calibrations.py     Calibration association and processing
 test_slitmask.py         Slit-mask design and matching
+test_mosaic.py           Detector mosaics
 test_spectrographs.py    Spectrograph-specific behavior on the dataset's raw files
 test_scripts.py          PypeIt scripts run on the raw data
 test_quicklook.py        ``pypeit_ql`` on the raw data

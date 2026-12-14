@@ -79,15 +79,17 @@ def _old_testing_paths():
     # The converter has already moved the files of registered datasets, so a file left
     # here belongs to none.
     hints = {
-        old: f'belongs to no registered dataset: register the dataset (then run python -m '
-             f'pypeit_test.convert), or git mv it to tests/input_files/{kind}/ if only a '
-             'test reads it'
-        for old, kind in input_kinds.items()
+        old: 'belongs to no registered dataset: register the dataset (then run python -m '
+             'pypeit_test.convert); if only a unit test reads it, register it as a '
+             'data-only dataset and git mv it into the dataset directory'
+        for old in input_kinds
     }
     hints.update({
         'test_scripts/': 'port the change into src/pypeit_test/',
-        'unit_tests/': 'port the change into tests/unit/ (or the dataset\'s unit/ directory)',
-        'vet_tests/': 'port the change into tests/vet/ (or the dataset\'s vet/ directory)',
+        'unit_tests/': 'port the change into the dataset\'s unit/ directory (see '
+                       'tests/MIGRATION.md)',
+        'vet_tests/': 'port the change into the dataset\'s vet/ directory (see '
+                      'tests/MIGRATION.md)',
         'pypeit_test': 'port the change into src/pypeit_test/runner.py, then keep the '
                        'deletion (git rm pypeit_test)',
         'build_ql_calibs': 'port the change into tools/build_ql_calibs, then keep the deletion',

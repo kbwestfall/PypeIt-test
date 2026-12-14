@@ -1101,8 +1101,9 @@ def main():
         pypeit_tests_dir = resources.files('pypeit') / 'tests' 
         run_pytest(pargs, "PypeIt Unit Tests", pypeit_tests_dir, test_report)
 
+    # The unit tests are in the dataset directories, and run only under the new engine
     if flg_unit is True and not pargs.prep_only:
-        run_pytest(pargs, "Unit Tests", paths.tests_dir() / "unit", test_report)
+        print('The unit tests run only under the new engine (--engine new); skipping them.')
 
 
     if flg_reduce or flg_after or flg_ql:

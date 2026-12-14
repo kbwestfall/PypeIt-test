@@ -1,10 +1,10 @@
 # Migration ledger
 
 Where each test from `tests/unit/` and `tests/vet/` went when it moved into the dataset
-directories, `tests/datasets/<instrument>/<setup>/unit/` and `vet/`.  Until the
-migration is finished, the tests still in `tests/unit/` run only under the old engine
-(`--engine old`); the new engine runs only the tests in the dataset directories.  Every
-vet test has moved, and `tests/vet/` was deleted (Phase 6, batch C).
+directories, `tests/datasets/<instrument>/<setup>/unit/` and `vet/`.  The migration is
+complete: `tests/vet/` was deleted in Phase 6, batch C, and `tests/unit/` in Phase 7,
+batch 4.  Only the new engine runs these tests.  Tests that needed no data moved to
+PypeIt's `pypeit/tests/`.
 
 Each row is one old test function (or fixture), named as `<file>::<function>` relative
 to `tests/`.  The **New location** is relative to `tests/datasets/`; **split** means the
@@ -476,3 +476,37 @@ PypeIt (decision 5).
 | `unit/test_setups.py::test_setup_keck_nires_comb` | `keck_nires/ABpat_wstandard/unit/test_setups.py::test_science_groups` | split (the setups were independent cases); uses `helpers.setups.check_science_groups` |
 | `unit/test_setups.py::test_setup_keck_nires_comb` | `keck_nires/ABC_nostandard/unit/test_setups.py::test_science_groups` | split (the setups were independent cases); uses `helpers.setups.check_science_groups` |
 | `unit/test_setups.py::test_setup_keck_nires_comb` | `keck_nires/ABBA_nostandard/unit/test_setups.py::test_science_groups` | split (the setups were independent cases); uses `helpers.setups.check_science_groups` |
+
+## Phase 7, batch 4: the setup GUI, and the close-out
+
+`tests/unit/` is deleted.  This batch also completes the split of
+`unit/test_frametype.py::test_deimos` (batch 3): through `paths.input_file`, which fell
+back to `tests/input_files/pypeit/`, the old loop also checked seven unregistered DEIMOS
+setups.  They are now data-only datasets (four newly registered), with their PypeIt
+files moved into their directories.
+
+| Old test | New location | Notes |
+|---|---|---|
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_L_8400/unit/test_frametype.py::test_frame_types` | the rest of the split (see batch 3): a data-only dataset, compared with its own PypeIt file (moved from `tests/input_files/pypeit/`); full comparison (decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/600ZD_M_7500/unit/test_frametype.py::test_frame_types` | as above |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_M_8600/unit/test_frametype.py::test_frame_types` | as above |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_L_8400A/unit/test_frametype.py::test_frame_types` | as above; newly registered data-only dataset |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_L_8400B/unit/test_frametype.py::test_frame_types` | as above |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_L_8410/unit/test_frametype.py::test_frame_types` | as above |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_M_8100_37/unit/test_frametype.py::test_frame_types` | as above |
+| `unit/test_setup_gui.py::test_run_setup` | `keck_mosfire/J_multi/unit/test_setup_gui.py::test_run_setup` | scratch (log and settings) |
+| `unit/test_setup_gui.py::test_run_setup_failure` | `keck_mosfire/J_multi/unit/test_setup_gui.py::test_run_setup_failure` | scratch |
+| `unit/test_setup_gui.py::test_run_setup_cancel` | `keck_mosfire/J_multi/unit/test_setup_gui.py::test_run_setup_cancel` | scratch |
+| `unit/test_setup_gui.py::test_multi_paths` | `keck_mosfire/J_multi/unit/test_setup_gui.py::test_multi_paths` | reads `keck_mosfire/Y_long` (`requires_datasets`); scratch |
+| `unit/test_setup_gui.py::test_save_and_open` | `keck_mosfire/J_multi/unit/test_setup_gui.py::test_save_and_open` | scratch |
+| `unit/test_setup_gui.py::test_save_all` | `keck_mosfire/J_multi/unit/test_setup_gui.py::test_save_all` | scratch |
+| `unit/test_setup_gui.py::test_clear` | `keck_mosfire/J_multi/unit/test_setup_gui.py::test_clear` | scratch |
+| `unit/test_setup_gui.py::test_pypeit_params_proxy` | PypeIt `pypeit/tests/test_setup_gui.py::test_pypeit_params_proxy` | needs no data (decision 7); PypeIt commit b39f80b04 |
+| `unit/test_setup_gui.py::test_log_window` | PypeIt `pypeit/tests/test_setup_gui.py::test_log_window` | as above |
+| `unit/test_input_files.py::test_read_fluxing_files` | dropped | `pypeit_test validate` parses every input file of every dataset (decision 6) |
+| `unit/test_input_files.py::test_read_coadd1d_files` | dropped | as above |
+| `unit/test_input_files.py::test_read_coadd2d_files` | dropped | as above |
+| `unit/test_input_files.py::test_read_flexure_files` | dropped | as above |
+| `unit/test_input_files.py::test_read_pypeit_files` | dropped | as above |
+| `unit/test_input_files.py::test_get_spectrograph` | `shane_kast_blue/452_3306_d57/unit/test_input_files.py::test_get_spectrograph` | not covered by `validate`, so kept |
+| `unit/test_wmko_flux_std.py` (no tests; all commented out) | dropped | decision 6 |

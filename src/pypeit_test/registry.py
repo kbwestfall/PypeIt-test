@@ -611,6 +611,8 @@ _dataset_dependencies = {
     'keck_lris_red_orig': {
         'long_900_5500_d560': ['keck_lris_red_orig/long_831_8200_d460']},
     'keck_mosfire': {
+        # Also the setup GUI with the raw-data directories of two setups
+        'J_multi': ['keck_mosfire/Y_long'],
         'K_long': ['keck_mosfire/long2pos1_H', 'keck_mosfire/mask1_K_with_continuum',
                    'keck_mosfire/Y_multi']},
     'vlt_xshooter': {
@@ -646,6 +648,7 @@ def dataset_dependencies(instrument, setup):
 _data_only_setups = {
     'bok_bc': ['600'],
     'keck_deimos': ['1200G_Cooper', '1200G_alignslit', '600ZD_M_7500', '830G_L_8400',
+                    '830G_L_8400A', '830G_L_8400B', '830G_L_8410', '830G_M_8100_37',
                     '830G_M_8600'],
     'keck_esi': ['1arc_1x1'],
     'keck_kcrm': ['low_rl'],

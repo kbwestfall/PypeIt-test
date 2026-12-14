@@ -179,7 +179,9 @@ def frame_type_problems(byhand, auto, ignore_types=('science', 'standard')):
     return problems
 
 
-def check_frame_types(dataset, spectrograph=None, ignore_types=('science', 'standard')):
+def check_frame_types(
+    dataset, spectrograph=None, ignore_types=('science', 'standard'), pypeit_file=None
+):
     """
     Check the frame types PypeIt assigns to a dataset's raw files against those of the
     dataset's own PypeIt file.
@@ -196,13 +198,21 @@ def check_frame_types(dataset, spectrograph=None, ignore_types=('science', 'stan
     ignore_types : tuple of str, optional
         Don't check the frames the dataset's PypeIt file gives any of these types; by
         default, the science and standard frames.  An empty tuple checks every frame.
+    pypeit_file : str, optional
+        The PypeIt file to compare with, in the dataset's directory; by default, that of
+        the dataset's main reduction (:func:`dataset_pypeit_file`).  A data-only dataset
+        names its file.
 
     Raises
     ------
     AssertionError
         Raised if a frame is typed differently.
     """
-    byhand = PypeItFile.from_file(str(dataset_pypeit_file(dataset)))
+    reference = (
+        dataset_pypeit_file(dataset) if pypeit_file is None
+        else dataset.config.directory / pypeit_file
+    )
+    byhand = PypeItFile.from_file(str(reference))
     spectrograph = dataset.instrument if spectrograph is None else spectrograph
     ps = PypeItSetup.from_file_root(str(dataset.raw_dir), spectrograph)
     ps.run(setup_only=True)
@@ -212,7 +222,7 @@ def check_frame_types(dataset, spectrograph=None, ignore_types=('science', 'stan
     )
     assert len(problems) == 0, (
         f'{dataset.name}: the automatic frame types differ from those of '
-        f'{dataset_pypeit_file(dataset).name}:\n    ' + '\n    '.join(problems)
+        f'{reference.name}:\n    ' + '\n    '.join(problems)
     )
 
 

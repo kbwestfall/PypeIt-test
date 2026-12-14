@@ -1,0 +1,5 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_deimos"
+setup = "830G_M_8100_37"
+development_test = true

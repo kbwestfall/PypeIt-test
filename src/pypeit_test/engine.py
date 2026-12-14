@@ -25,8 +25,7 @@ A run (:func:`run`) goes through these stages:
    its comparison with the authoritative copy, and the coverage report.  The exit
    status counts the failed steps and the failed pytest tests.
 
-The unit tests not yet migrated to the dataset directories, in ``tests/unit``, run
-only under the old engine.
+Every unit and vet test is in a dataset directory; the old engine runs neither.
 
 pytest results are read from JUnit XML files rather than from pytest's console
 output.  The engine logs through PypeIt's logger, to the console and to
@@ -1304,8 +1303,7 @@ def global_pytest(types, outputdir, coverage=False, show_warnings=False):
 
     The only one is PypeIt's own test suite (``pypeit_tests``), which belongs to no
     dataset.  ``all`` includes it only when no instrument or setup is named
-    (:func:`expand_test_types`).  The unit tests not yet migrated to the dataset
-    directories, in ``tests/unit``, run only under the old engine.
+    (:func:`expand_test_types`).
 
     Parameters
     ----------
