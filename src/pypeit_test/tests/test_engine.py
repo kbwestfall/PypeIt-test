@@ -698,6 +698,13 @@ def test_dependent_unit_tests(suite, monkeypatch):
     assert state['pytest']['unit']['tests'] == 2 and state['pytest']['unit']['skipped'] == 0, (
         'both unit tests should run'
     )
+    text = report.read_text()
+    assert 'Unit tests: 1 dataset(s), 2 passed, 0 failed, 0 skipped' in text, (
+        'the summary should total the unit tests of the datasets'
+    )
+    assert 'Steps: none planned' in text and 'Vet tests:' not in text, (
+        'a unit-only run should say it planned no steps, and give no vet totals'
+    )
 
     assert _run(monkeypatch, *args, '-s', 'inst_a/setup2') == 0, (
         'a skipped test is not a failure'
@@ -706,8 +713,12 @@ def test_dependent_unit_tests(suite, monkeypatch):
     assert state['pytest']['unit']['skipped'] == 1, (
         'the unit test reading the raw data of inst_b/setup1 is skipped'
     )
-    assert 'inst_b/setup1 is not part of this pypeit_test run' in report.read_text(), (
+    text = report.read_text()
+    assert 'inst_b/setup1 is not part of this pypeit_test run' in text, (
         'the report should give the reason for the skipped test'
+    )
+    assert 'Unit tests: 1 dataset(s), 1 passed, 0 failed, 1 skipped' in text, (
+        'the unit totals should count the skipped test'
     )
 
 

@@ -1234,6 +1234,32 @@ class RunResult:
             + sum(r.num_failed for r in self.pytest)
         )
 
+    def dataset_pytest_totals(self, stage):
+        """
+        Return the totals of the datasets' pytest runs of one stage.
+
+        Parameters
+        ----------
+        stage : str
+            ``unit`` or ``vet``.
+
+        Returns
+        -------
+        dict or None
+            ``datasets`` (the number of datasets whose tests of the stage ran),
+            ``passed``, ``failed`` (failures and errors) and ``skipped``; None if no
+            dataset ran tests of the stage.
+        """
+        runs = [getattr(r, stage) for r in self.datasets if getattr(r, stage) is not None]
+        if len(runs) == 0:
+            return None
+        failed = sum(r.failures + r.errors for r in runs)
+        skipped = sum(r.skipped for r in runs)
+        return {
+            'datasets': len(runs), 'passed': sum(r.tests for r in runs) - failed - skipped,
+            'failed': failed, 'skipped': skipped
+        }
+
     def summary_lines(self):
         """
         Return the run's summary.
@@ -1251,10 +1277,21 @@ class RunResult:
             for r in [result.unit, result.vet]:
                 if r is not None and r.num_failed > 0:
                     lines.append(f'pytest {r.name} FAILED: {r.summary()}')
-        lines.append(
-            f'Steps: {n} planned, {counts["passed"]} passed, {counts["failed"]} failed, '
-            f'{counts["skipped"]} skipped, {counts["reused"]} reused'
-        )
+        for stage in ['unit', 'vet']:
+            totals = self.dataset_pytest_totals(stage)
+            if totals is not None:
+                lines.append(
+                    f'{stage.capitalize()} tests: {totals["datasets"]} dataset(s), '
+                    f'{totals["passed"]} passed, {totals["failed"]} failed, '
+                    f'{totals["skipped"]} skipped'
+                )
+        if n == 0:
+            lines.append('Steps: none planned')
+        else:
+            lines.append(
+                f'Steps: {n} planned, {counts["passed"]} passed, {counts["failed"]} failed, '
+                f'{counts["skipped"]} skipped, {counts["reused"]} reused'
+            )
         failed = [
             f'    {result.plan.name} {r.description}'
             for result in self.datasets for r in result.steps if r.status == 'failed'
