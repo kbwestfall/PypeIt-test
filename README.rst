@@ -129,7 +129,7 @@ All of the supported test test types are shown in the table below.
 ============= ==============================================================================================================
 Test Type     Description
 ============= ==============================================================================================================
-pypeit_tests  Runs the pytest tests installed with PypeIt in pypeit/tests. These tests are self contained and can run in CI.
+pypeit_tests  Runs the pytest tests installed with PypeIt in pypeit/tests. These tests are self contained and can run in CI. With ``-i`` or ``-s``, ``all`` leaves them out; they then run only if named.
 unit          Runs the pytest tests that need only raw data: ``tests/unit`` (old engine), or each dataset's ``unit/`` (new engine).
 reduce        Runs the reduction tests that call run_pypeit directly.
 afterburn     Runs the PypeIt tests that directly call PypeIt post-reduction tools (e.g. flux calibration, coadding, etc). ``after`` is accepted as an alias.
@@ -193,7 +193,16 @@ VIS and NIR arms of X-Shooter together.  Their dataset lists those datasets in
 after those datasets finish.  Such a test runs only if every dataset it reads is part of
 the same ``pypeit_test`` run and succeeded in it; otherwise it is skipped, and the
 report and the log give the reason.  So ``-s vlt_xshooter/VIS_2x1`` alone skips the
-VIS+NIR test; select its datasets too, e.g. ``-i vlt_xshooter``, to run it.
+VIS+NIR test; select its datasets too, e.g. ``-i vlt_xshooter``, to run it.  A selected
+dataset counts as part of the run even if it has nothing to do in it.
+
+A few unit tests likewise read the raw data of other datasets, e.g. to check that
+``pypeit_setup`` separates two setups of one instrument.  They are declared the same
+way, run only if those datasets are part of the run (skipped otherwise), and fail if
+their raw data is missing.  The unit tests don't wait for those datasets' jobs.
+
+A dataset with no ``[[reduce]]`` is *data-only*: it registers raw data that only its
+unit tests read, and it has no steps.
 
 The tests of a dataset use its ``dataset`` fixture, which gives them their dataset's
 raw-data and output directories, file lookups that fail clearly when the wrong number of
@@ -251,7 +260,8 @@ the same steps, from the same input files, into the same output directories.
 ``tests/datasets/<instrument>/<setup>/dataset.toml``) is an independent job, and ``-t``
 jobs run at once, the slowest first.  A job runs the dataset's own ``unit/`` tests (if
 it has any), its steps in dependency order, and its own ``vet/`` tests.  PypeIt's own
-tests (``pypeit_tests``) run once, before the jobs.  The unit tests not yet moved into
+tests (``pypeit_tests``) run once, before the jobs, unless ``-i`` or ``-s`` is given
+(see the test types above).  The unit tests not yet moved into
 the dataset directories, in ``tests/unit``, run only under the old engine.  With only
 ``vet`` requested, a job runs no steps, and the vet tests check the products already in
 the output directory; a dataset that has never run there is reported as not run.
@@ -663,7 +673,9 @@ Additional Options
 
     positional arguments:
       tests                 Which test types to run. Options are: pypeit_tests,
-                            unit, reduce, afterburn, ql, vet, or all. Use list to
+                            unit, reduce, afterburn, ql, vet, or all. With -i or
+                            -s, all leaves out pypeit_tests (PypeIt's own unit
+                            tests), which then run only if named. Use list to
                             show all supported instruments and setups. Use
                             validate to check every dataset.toml and the input
                             files it names, without running anything or needing

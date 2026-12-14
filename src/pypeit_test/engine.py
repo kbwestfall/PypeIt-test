@@ -9,7 +9,8 @@ A run (:func:`run`) goes through these stages:
    others run only when named as ``<instrument>/<setup>``.
 2. **Expand** each into a :class:`TestPlan`: its steps for the requested test types,
    in dependency order (:func:`expand_plan`).
-3. Run PypeIt's own tests (``pypeit_tests``), the one global pytest stage.
+3. Run PypeIt's own tests (``pypeit_tests``), the one global pytest stage; ``all``
+   includes them only when no instrument or setup is named.
 4. **Schedule** each plan as one job on a pool of ``-t`` workers, slowest first
    (:mod:`pypeit_test.timings`).  A job runs the dataset's ``unit/`` tests, its steps,
    and its ``vet/`` tests.  A step whose required steps did not succeed is skipped.
@@ -83,7 +84,7 @@ def test_types():
     }
 
 
-def expand_test_types(requested):
+def expand_test_types(requested, selected=False):
     """
     Expand and check the requested test types.
 
@@ -92,6 +93,10 @@ def expand_test_types(requested):
     requested : list of str
         The test types; ``all`` stands for every type, and ``after`` is accepted for
         ``afterburn``.
+    selected : bool, optional
+        Whether the run names instruments or setups (``-i``/``-s``).  If so, ``all``
+        leaves out PypeIt's own tests (``pypeit_tests``), which belong to no dataset;
+        they still run if requested by name.
 
     Returns
     -------
@@ -108,7 +113,7 @@ def expand_test_types(requested):
     for name in requested:
         name = 'afterburn' if name == 'after' else name
         if name == 'all':
-            names.update(known)
+            names.update(n for n in known if not selected or n != 'pypeit_tests')
         elif name in known:
             names.add(name)
         else:
@@ -668,8 +673,8 @@ def run_pytest(
         Passed as ``--steps``: select only the vet tests that depend on these step
         kinds.
     run_datasets : list of str, optional
-        Passed as ``--run_datasets``: the datasets in the run, of those the vet tests
-        may read.
+        Passed as ``--run_datasets``: the datasets in the run, of those the unit or
+        vet tests may read.
     coverage : bool, optional
         Run pytest under ``coverage``.
     show_warnings : bool, optional
@@ -863,7 +868,9 @@ def _skipped_result(step, message):
     )
 
 
-def run_dataset(plan, reporter, reuse=False, show_warnings=False, dependencies=None):
+def run_dataset(
+    plan, reporter, reuse=False, show_warnings=False, dependencies=None, selected=None
+):
     """
     Run one dataset's job: its unit tests, its steps, and its vet tests.
 
@@ -881,7 +888,12 @@ def run_dataset(plan, reporter, reuse=False, show_warnings=False, dependencies=N
     dependencies : dict, optional
         Maps the name of each dataset in the run that this one depends on to a
         :class:`threading.Event` set when its job finishes.  The vet tests wait for
-        them, and are told which datasets are in the run.
+        them.
+    selected : list of str, optional
+        The names of the datasets selected for the run (``-i``/``-s``), including
+        those with nothing to do in it.  The unit and vet tests are told which of the
+        datasets this one depends on are part of the run.  If None, those with a job
+        in the run (the keys of ``dependencies``) are.
 
     Returns
     -------
@@ -889,6 +901,11 @@ def run_dataset(plan, reporter, reuse=False, show_warnings=False, dependencies=N
         The outcome.
     """
     dependencies = {} if dependencies is None else dependencies
+    in_run = (
+        sorted(dependencies) if selected is None
+        else sorted(d for d in plan.dataset.depends_on if d in selected)
+    )
+    run_datasets = None if len(plan.dataset.depends_on) == 0 else in_run
     context = plan.context
     result = DatasetResult(plan=plan)
     workdir = context.workdir
@@ -916,10 +933,12 @@ def run_dataset(plan, reporter, reuse=False, show_warnings=False, dependencies=N
         workdir.mkdir(parents=True, exist_ok=True)
     pytest_dir = workdir / 'pytest'
     if plan.unit_dir is not None:
+        # The unit tests read only raw data, so they don't wait for the datasets this
+        # one depends on; they are told which are in the run.
         result.unit = run_pytest(
             f'{plan.dataset.name} unit', plan.unit_dir, pytest_dir / 'unit.xml',
-            pytest_dir / 'unit.log', workdir, coverage=context.coverage,
-            show_warnings=show_warnings
+            pytest_dir / 'unit.log', workdir, run_datasets=run_datasets,
+            coverage=context.coverage, show_warnings=show_warnings
         )
         state.record_pytest('unit', result.unit)
         reporter.pytest_done(result.unit)
@@ -963,8 +982,7 @@ def run_dataset(plan, reporter, reuse=False, show_warnings=False, dependencies=N
         result.vet = run_pytest(
             f'{plan.dataset.name} vet', plan.vet_dir, pytest_dir / 'vet.xml',
             pytest_dir / 'vet.log', workdir, redux_out=context.redux_out, kinds=plan.kinds,
-            run_datasets=None if len(plan.dataset.depends_on) == 0 else sorted(dependencies),
-            coverage=context.coverage, show_warnings=show_warnings
+            run_datasets=run_datasets, coverage=context.coverage, show_warnings=show_warnings
         )
         state.record_pytest('vet', result.vet)
         reporter.pytest_done(result.vet)
@@ -1285,8 +1303,9 @@ def global_pytest(types, outputdir, coverage=False, show_warnings=False):
     Return the global pytest runs, done before the dataset jobs.
 
     The only one is PypeIt's own test suite (``pypeit_tests``), which belongs to no
-    dataset and doesn't depend on ``-i``/``-s``.  The unit tests not yet migrated to
-    the dataset directories, in ``tests/unit``, run only under the old engine.
+    dataset.  ``all`` includes it only when no instrument or setup is named
+    (:func:`expand_test_types`).  The unit tests not yet migrated to the dataset
+    directories, in ``tests/unit``, run only under the old engine.
 
     Parameters
     ----------
@@ -1349,6 +1368,8 @@ def load_selection(pargs, outputdir):
         Every dataset.
     plans : list of TestPlan
         The plans of the selected datasets that run something.
+    selected : list of str
+        The names of every selected dataset, including those with nothing to do.
 
     Raises
     ------
@@ -1357,7 +1378,10 @@ def load_selection(pargs, outputdir):
     PlanError
         Raised if a dataset's step dependencies form a cycle.
     """
-    types = expand_test_types([name for name in pargs.tests if name != 'plan'])
+    types = expand_test_types(
+        [name for name in pargs.tests if name != 'plan'],
+        selected=pargs.instruments is not None or pargs.setups is not None
+    )
     registered, errors = config.load_datasets()
     if len(errors) > 0:
         raise SelectionError(
@@ -1368,7 +1392,7 @@ def load_selection(pargs, outputdir):
         datasets, types, outputdir, kinds=parse_kinds(pargs.steps), no_deps=pargs.no_deps,
         coverage=pargs.coverage is not None, ignore_calibs=pargs.do_not_reuse_calibs
     )
-    return types, registered, plans
+    return types, registered, plans, [dataset.name for dataset in datasets]
 
 
 def plan_command(pargs):
@@ -1388,7 +1412,7 @@ def plan_command(pargs):
     """
     outputdir = Path(pargs.outputdir).absolute()
     try:
-        types, _, plans = load_selection(pargs, outputdir)
+        types, _, plans, _ = load_selection(pargs, outputdir)
     except (SelectionError, PlanError) as e:
         print(f'ERROR: {e}', file=sys.stderr)
         return 1
@@ -1458,7 +1482,7 @@ def order_for_dependencies(plans):
     return ordered
 
 
-def _run_job(plan, reporter, reuse, show_warnings, finished, dependencies):
+def _run_job(plan, reporter, reuse, show_warnings, finished, dependencies, selected):
     """
     Run one dataset's job, recording an unexpected exception as a job error, and set
     the ``finished`` event when it ends.
@@ -1466,7 +1490,7 @@ def _run_job(plan, reporter, reuse, show_warnings, finished, dependencies):
     try:
         return run_dataset(
             plan, reporter, reuse=reuse, show_warnings=show_warnings,
-            dependencies=dependencies
+            dependencies=dependencies, selected=selected
         )
     except Exception:
         log.error(f'{plan.name}: exception in the job:\n{traceback.format_exc()}')
@@ -1495,7 +1519,7 @@ def run(pargs):
     outputdir.mkdir(parents=True, exist_ok=True)
     init_logging(outputdir, quiet=pargs.quiet, verbose=pargs.verbose)
     try:
-        types, registered, plans = load_selection(pargs, outputdir)
+        types, registered, plans, selected = load_selection(pargs, outputdir)
     except (SelectionError, PlanError) as e:
         log.error(str(e))
         return 1
@@ -1540,7 +1564,7 @@ def run(pargs):
             pool.submit(
                 _run_job, plan, reporter, pargs.reuse, pargs.show_warnings,
                 finished[plan.dataset.name],
-                {d: finished[d] for d in plan.dataset.depends_on if d in finished}
+                {d: finished[d] for d in plan.dataset.depends_on if d in finished}, selected
             )
             for plan in plans
         ]

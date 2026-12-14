@@ -730,7 +730,10 @@ def parser(options=None):
 
     parser.add_argument('tests', type=str, nargs='+', default=None,
                         help='Which test types to run. Options are:  '
-                             'pypeit_tests, unit, reduce, afterburn, ql, vet, or all. Use list to show all supported instruments and setups.  '
+                             'pypeit_tests, unit, reduce, afterburn, ql, vet, or all.  With -i or '
+                             '-s, all leaves out pypeit_tests (PypeIt\'s own unit tests), which '
+                             'then run only if named.  Use list to show all supported '
+                             'instruments and setups.  '
                              'Use validate to check every dataset.toml and the input files '
                              'it names, without running anything or needing raw data.  '
                              'Use plan, followed by test types, to show what the new engine '
@@ -997,7 +1000,9 @@ def main():
 
     for test in pargs.tests:
         if test == "all":
-            flg_pypeit_tests = True
+            # PypeIt's own tests belong to no dataset: with -i/-s, they run only if
+            # requested by name
+            flg_pypeit_tests = pargs.instruments is None and pargs.setups is None
             flg_unit = True
             flg_reduce = True
             flg_after = True

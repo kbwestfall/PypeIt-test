@@ -438,7 +438,52 @@ def test_requires_datasets_misuse(checkout, pytester):
     result = pytester.runpytest('tests', '--redux_out', str(checkout['redux_out']))
     result.assert_outcomes(errors=2)
     result.stdout.fnmatch_lines([
-        '*requires_datasets names shane_kast_red/other, which shane_kast_blue/fake does not '
-        'list in depends_on*'
+        '*test_undeclared.py::test_undeclared: requires_datasets names shane_kast_red/other, '
+        'which shane_kast_blue/fake does not list in depends_on*'
     ])
-    result.stdout.fnmatch_lines(['*requires_datasets applies only to vet tests*'])
+    result.stdout.fnmatch_lines([
+        '*test_unit_mark.py::test_unit_mark: requires_datasets names shane_kast_red/other, '
+        'which shane_kast_blue/fake does not list in depends_on*'
+    ])
+
+
+UNIT_DEPENDENT_TESTS = '''
+    import pytest
+
+    @pytest.mark.requires_datasets('shane_kast_red/other')
+    def test_reads_other_raw(dataset):
+        other = dataset.dependency('shane_kast_red/other')
+        assert other.raw_file('r1.fits.gz').name == 'r1.fits.gz', 'the other raw file'
+
+    def test_own_only(dataset):
+        assert dataset.raw_file('b1.fits.gz').name == 'b1.fits.gz', 'its own raw file'
+'''
+
+
+def test_unit_requires_datasets(checkout, pytester):
+    _add_dependency(checkout, None)
+    _write_test(checkout, 'unit', 'test_dependent.py', UNIT_DEPENDENT_TESTS)
+
+    # The other dataset's raw data is missing: the test that reads it fails, without
+    # --redux_out (unit tests need none)
+    result = pytester.runpytest('tests')
+    result.assert_outcomes(passed=1, errors=1)
+    result.stdout.fnmatch_lines([
+        '*shane_kast_red/other: the raw data is missing: no directory*RAW_DATA*other*'
+    ])
+
+    raw = checkout['root'] / 'RAW_DATA' / 'shane_kast_red' / 'other'
+    raw.mkdir(parents=True)
+    (raw / 'r1.fits.gz').write_text('raw')
+    # Without --run_datasets, every dataset counts as part of the run
+    pytester.runpytest('tests').assert_outcomes(passed=2)
+    pytester.runpytest('tests', '--run_datasets=shane_kast_red/other').assert_outcomes(
+        passed=2
+    )
+    # Not part of the run: skipped, with the reason
+    result = pytester.runpytest('tests', '-rs', '--run_datasets=')
+    result.assert_outcomes(passed=1, skipped=1)
+    result.stdout.fnmatch_lines([
+        '*the test reads the raw data of other datasets: shane_kast_red/other is not part '
+        'of this pypeit_test run*'
+    ])

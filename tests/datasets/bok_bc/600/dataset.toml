@@ -1,0 +1,5 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "bok_bc"
+setup = "600"
+development_test = true

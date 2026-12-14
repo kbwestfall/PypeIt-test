@@ -22,10 +22,12 @@ directories of PypeIt tests:
   ``test_state.json``; with ``--steps``, only the vet tests that depend on one of the
   named step kinds are selected;
 - the ``requires_datasets`` marker, with which a vet test names the other datasets
-  whose products it reads (:meth:`DatasetContext.dependency`).  They must be in its
-  dataset's ``depends_on``.  The test is skipped, with the reason, if one of them is
-  not part of the run (``--run_datasets``, which ``pypeit_test`` passes) or did not
-  succeed in it.
+  whose products it reads, or a unit test the other datasets whose raw data it reads
+  (:meth:`DatasetContext.dependency`).  They must be in its dataset's
+  ``depends_on``.  The test is skipped, with the reason, if one of them is not part
+  of the run (``--run_datasets``, which ``pypeit_test`` passes) or, for a vet test,
+  did not succeed in it.  A unit test fails if the raw data of one of them is
+  missing.
 """
 import dataclasses
 import json
@@ -126,7 +128,8 @@ class DatasetContext:
 
     def dependency(self, name):
         """
-        Return the context of another dataset whose products the test reads.
+        Return the context of another dataset whose products (vet tests) or raw data
+        (unit tests) the test reads.
 
         The other dataset shares this test's scratch directory, so files the test
         writes there are visible through both contexts.
@@ -483,9 +486,9 @@ def pytest_addoption(parser):
     group.addoption(
         '--run_datasets', action='store', default=None,
         help='Comma-separated datasets, <instrument>/<setup>, that are part of this run.  '
-             'A vet test that reads another dataset (requires_datasets) is skipped if '
-             'that dataset isn\'t listed.  Without it, every dataset counts as part of '
-             'the run.'
+             'A unit or vet test that reads another dataset (requires_datasets) is '
+             'skipped if that dataset isn\'t listed.  Without it, every dataset counts '
+             'as part of the run.'
     )
 
 
@@ -501,7 +504,8 @@ def pytest_configure(config):
     config.addinivalue_line(
         'markers',
         'requires_datasets(*names): other datasets, <instrument>/<setup>, whose products '
-        'a vet test reads; they must be in its dataset\'s depends_on.'
+        'a vet test reads, or whose raw data a unit test reads; they must be in its '
+        'dataset\'s depends_on.'
     )
 
 
@@ -601,22 +605,77 @@ def unavailable_datasets(dataset, names, redux_out, run_datasets):
     return problems
 
 
+def _run_datasets(item):
+    """
+    Return the datasets in the run, from ``--run_datasets``, or None if every dataset
+    counts as part of it.
+    """
+    option = item.config.getoption('run_datasets')
+    return None if option is None else [n for n in option.split(',') if n != '']
+
+
+def _undeclared_datasets(item, dataset):
+    """
+    Fail a test whose ``requires_datasets`` marker names a dataset its own dataset
+    doesn't list in ``depends_on``, and return the datasets the marker names.
+    """
+    names = required_datasets(item)
+    undeclared = [name for name in names if name not in dataset.depends_on]
+    if len(undeclared) > 0:
+        pytest.fail(
+            f'{item.nodeid}: requires_datasets names {", ".join(undeclared)}, which '
+            f'{dataset.name} does not list in depends_on'
+        )
+    return names
+
+
+def _setup_unit_test(item, dataset_file):
+    """
+    Check a unit test that reads the raw data of other datasets.
+
+    It is skipped if one of them isn't part of the run, and it fails if one's raw data
+    is missing; a test with no ``requires_datasets`` marker isn't checked here (the
+    ``dataset`` fixture checks its own dataset's raw data).
+    """
+    if item.get_closest_marker('requires_steps') is not None:
+        pytest.fail(f'{item.nodeid}: requires_steps applies only to vet tests')
+    if item.get_closest_marker('requires_datasets') is None:
+        return
+    names = _undeclared_datasets(item, load_dataset(dataset_file))
+    run_datasets = _run_datasets(item)
+    absent = [] if run_datasets is None else [n for n in names if n not in run_datasets]
+    if len(absent) > 0:
+        pytest.skip(
+            f'{item.nodeid}: the test reads the raw data of other datasets: '
+            + '; '.join(f'{name} is not part of this pypeit_test run' for name in absent)
+        )
+    for name in names:
+        raw_dir = load_dataset(paths.datasets_dir() / name / 'dataset.toml').raw_dir
+        if not raw_dir.is_dir():
+            pytest.fail(f'{name}: the raw data is missing: no directory {raw_dir}')
+
+
 def pytest_runtest_setup(item):
     """
     Fail a vet test without ``--redux_out``, and skip one whose required steps did not
     succeed, or that reads another dataset that isn't part of the run or didn't
-    succeed.
+    succeed.  Skip a unit test that reads the raw data of another dataset that isn't
+    part of the run, and fail it if that raw data is missing.
     """
     dataset_file = find_dataset_file(item.path)
     if dataset_file is None:
         return
     kind = dataset_test_kind(item.path, dataset_file)
-    marker = item.get_closest_marker('requires_steps')
+    if kind == 'unit':
+        _setup_unit_test(item, dataset_file)
+        return
     if kind != 'vet':
-        if marker is not None:
+        if item.get_closest_marker('requires_steps') is not None:
             pytest.fail(f'{item.nodeid}: requires_steps applies only to vet tests')
         if item.get_closest_marker('requires_datasets') is not None:
-            pytest.fail(f'{item.nodeid}: requires_datasets applies only to vet tests')
+            pytest.fail(
+                f'{item.nodeid}: requires_datasets applies only to unit and vet tests'
+            )
         return
     if item.config.getoption('redux_out') is None:
         pytest.fail(f'{item.nodeid}: vet tests need --redux_out')
@@ -633,20 +692,12 @@ def pytest_runtest_setup(item):
             f'{item.nodeid}: requires_steps names step kind(s) {", ".join(missing)}, '
             f'which {dataset.name} does not run'
         )
-    names = required_datasets(item)
-    undeclared = [name for name in names if name not in dataset.depends_on]
-    if len(undeclared) > 0:
-        pytest.fail(
-            f'{item.nodeid}: requires_datasets names {", ".join(undeclared)}, which '
-            f'{dataset.name} does not list in depends_on'
-        )
+    names = _undeclared_datasets(item, dataset)
     redux_out = Path(item.config.getoption('redux_out')).absolute()
     problems = step_problems(dataset, kinds, redux_out / dataset.instrument / dataset.setup)
     if len(problems) > 0:
         pytest.skip(f'{dataset.name}: ' + '; '.join(problems))
-    option = item.config.getoption('run_datasets')
-    run_datasets = None if option is None else [n for n in option.split(',') if n != '']
-    problems = unavailable_datasets(dataset, names, redux_out, run_datasets)
+    problems = unavailable_datasets(dataset, names, redux_out, _run_datasets(item))
     if len(problems) > 0:
         pytest.skip(f'{dataset.name}: the test reads other datasets: ' + '; '.join(problems))
 

@@ -202,3 +202,14 @@ string literal) and reads the retired `Cooked` directory; it is left for Phase 6
 | `vet/test_edgetrace.py` (4 tests, commented out) | dropped | read the `Cooked` directory, which no longer exists |
 | `vet/test_slitmask.py::test_dith_obs` (commented out) | dropped | as above |
 | `vet/conftest.py::redux_out` (fixture) | dropped | `tests/vet/` is deleted; the old engine no longer runs vet tests |
+
+## Phase 7, batch 1: data-only datasets and unit-test dependencies
+
+No tests move in this batch.  It registers the 11 raw directories that only unit tests
+read as data-only datasets (no steps; the registry's `_data_only_setups`):
+`bok_bc/600`, `keck_deimos/1200G_Cooper`, `keck_deimos/1200G_alignslit`,
+`keck_deimos/600ZD_M_7500`, `keck_deimos/830G_L_8400`, `keck_deimos/830G_M_8600`,
+`keck_esi/1arc_1x1`, `keck_kcrm/low_rl`, `keck_nirspec_high/Hband`, `magellan_fire/FIRE`
+and `wht_isis_blue/long_R300B_d5300`.  It also lets a unit test read the raw data of the
+datasets in its dataset's `depends_on` (`requires_datasets`), for the tests that combine
+several setups and can't be split.

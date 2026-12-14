@@ -79,9 +79,14 @@ Attributes:
                             _quick_look:        Test setups that run quick look script. The actual script run is chosen
                                                 based on the instrument.
 
-    _dataset_dependencies:   The datasets whose vet tests read the products of other datasets
-                             (dataset.toml's depends_on); used only by the new engine.  See
-                             dataset_dependencies.
+    _dataset_dependencies:   The datasets whose vet tests read the products, or whose unit tests
+                             read the raw data, of other datasets (dataset.toml's depends_on);
+                             used only by the new engine.  See dataset_dependencies.
+
+    _data_only_setups:       Raw-data directories read only by unit tests, registered as
+                             data-only datasets (no steps); used only by the new engine, and
+                             not part of all_setups, so the old runner ignores them.  See
+                             data_only_setups.
 
 """
 
@@ -576,8 +581,8 @@ all_tests = [{'factory': pypeit_tests.PypeItSetupTest,
              ]
 
 
-# Datasets whose vet tests read the products of other datasets (dataset.toml's
-# depends_on).  Used only by the new engine.
+# Datasets whose vet tests read the products, or whose unit tests read the raw data, of
+# other datasets (dataset.toml's depends_on).  Used only by the new engine.
 _dataset_dependencies = {
     'keck_hires': {
         # Fluxing and coadding the two echelle angles of J0100+2802 (H204Hr)
@@ -596,7 +601,8 @@ _dataset_dependencies = {
 
 def dataset_dependencies(instrument, setup):
     """
-    Return the datasets whose products a dataset's vet tests read.
+    Return the other datasets a dataset's tests read: the products its vet tests read,
+    or the raw data its unit tests read.
 
     Parameters
     ----------
@@ -609,6 +615,33 @@ def dataset_dependencies(instrument, setup):
         The datasets, ``<instrument>/<setup>``; empty for most datasets.
     """
     return list(_dataset_dependencies.get(instrument, {}).get(setup, []))
+
+
+# Raw-data directories read only by unit tests.  Each is a data-only dataset: it has no
+# steps, only unit tests.  Used only by the new engine; the old runner ignores them.
+_data_only_setups = {
+    'bok_bc': ['600'],
+    'keck_deimos': ['1200G_Cooper', '1200G_alignslit', '600ZD_M_7500', '830G_L_8400',
+                    '830G_M_8600'],
+    'keck_esi': ['1arc_1x1'],
+    'keck_kcrm': ['low_rl'],
+    'keck_nirspec_high': ['Hband'],
+    'magellan_fire': ['FIRE'],
+    'wht_isis_blue': ['long_R300B_d5300'],
+}
+
+
+def data_only_setups():
+    """
+    Return the data-only datasets: raw-data directories read only by unit tests.
+
+    Returns
+    -------
+    dict
+        Maps each instrument to its data-only setups.  None of them is in
+        ``all_setups``.
+    """
+    return {instrument: list(setups) for instrument, setups in _data_only_setups.items()}
 
 
 def raw_dir_name(instrument):

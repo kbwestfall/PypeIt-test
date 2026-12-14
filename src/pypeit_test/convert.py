@@ -229,16 +229,22 @@ def registry_datasets(registry=None):
     Parameters
     ----------
     registry : module, optional
-        An object with the registry's ``all_setups``, ``all_tests`` and
-        ``raw_dir_name``; defaults to :mod:`pypeit_test.registry`.
+        An object with the registry's ``all_setups``, ``all_tests``,
+        ``data_only_setups`` and ``raw_dir_name``; defaults to
+        :mod:`pypeit_test.registry`.
 
     Returns
     -------
     datasets : dict
         Maps ``(instrument, setup)`` to ``(raw, steps)``: the raw-data directory
         relative to ``RAW_DATA``, and the steps in the order the old runner runs
-        them.  Only setups in ``all_setups`` are included, because the old runner
-        runs no others.
+        them.  The setups are those in ``all_setups``, which the old runner runs,
+        and the data-only setups, which have no steps.
+
+    Raises
+    ------
+    ConversionError
+        Raised if a data-only setup is also in ``all_setups``.
     ignored : list of str
         Registry entries for setups not in ``all_setups``, which the old runner
         never runs.
@@ -264,6 +270,13 @@ def registry_datasets(registry=None):
                     steps.append(step)
             raw = f'{registry.raw_dir_name(instrument)}/{setup}'
             datasets[(instrument, setup)] = (raw, steps)
+    for instrument, setups in registry.data_only_setups().items():
+        for setup in setups:
+            if (instrument, setup) in datasets:
+                raise ConversionError(
+                    f'{instrument}/{setup} is both a data-only setup and in all_setups'
+                )
+            datasets[(instrument, setup)] = (f'{registry.raw_dir_name(instrument)}/{setup}', [])
 
     ignored = sorted({
         f'{test["factory"].__name__}: {instrument}/{setup}'

@@ -1,0 +1,5 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "wht_isis_blue"
+setup = "long_R300B_d5300"
+development_test = true

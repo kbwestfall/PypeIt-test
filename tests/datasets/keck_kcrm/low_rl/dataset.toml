@@ -1,0 +1,5 @@
+# Generated from src/pypeit_test/registry.py by pypeit_test.convert; do not edit by hand.
+
+instrument = "keck_kcrm"
+setup = "low_rl"
+development_test = true

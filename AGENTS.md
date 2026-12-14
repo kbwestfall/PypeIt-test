@@ -42,7 +42,8 @@ before making structural changes here.
   "Repository layout").
 
 - A subset of the tests run here are the **same pytest unit tests** that live in
-  the main repo's `pypeit/tests/` (invoked via the `pypeit_tests` test type);
+  the main repo's `pypeit/tests/` (invoked via the `pypeit_tests` test type,
+  which `all` leaves out when `-i` or `-s` is given);
   the rest are integration/regression tests unique to this repo.
 
 ## Prerequisites and environment
@@ -134,7 +135,8 @@ listing must match the current output of `pypeit_test -h`.
     `convert.py`, always with `development_test = true`, and are not edited by hand.
   - `input_files/<kind>/` — input files of setups that aren't registered datasets yet,
     read directly by some unit tests; they move into data-only datasets as
-    those tests are migrated.
+    those tests are migrated.  A data-only dataset has no `[[reduce]]` and no steps,
+    only unit tests; the registry lists them in `_data_only_setups`.
   - `templates/` — the template `dataset.toml`, starter unit and vet test files, and a
     README on writing a dataset's tests, with the conventional test file names.
   - `unit/` — the unit tests not yet moved into the dataset directories (pytest tests
@@ -247,7 +249,10 @@ with these exceptions:
   datasets its dataset lists in `depends_on` (generated from the registry's
   `_dataset_dependencies`), naming them with `requires_datasets` and reaching them
   through `dataset.dependency(name)`; it runs only when they are part of the same run
-  and succeeded, and is skipped otherwise.  It never writes into their products.  See
+  and succeeded, and is skipped otherwise.  It never writes into their products.  A
+  unit test may likewise read the raw data of datasets in `depends_on`, when the test
+  can't be split (e.g. `pypeit_setup` separating two setups); it runs only when they
+  are part of the run, and fails if their raw data is missing.  See
   `tests/templates/README.rst`.
 - **Moving a test** into a dataset directory: give it the conventional topic file
   name, put logic used by more than one dataset in `src/pypeit_test/helpers/` (with

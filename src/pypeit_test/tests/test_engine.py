@@ -204,6 +204,17 @@ def _registered():
 # Test types and selection
 
 
+def test_expand_test_types_with_selection():
+    types = engine.expand_test_types(['all'], selected=True)
+    assert 'pypeit_tests' not in types, 'with -i/-s, all should leave out pypeit_tests'
+    assert types == [t for t in engine.test_types() if t != 'pypeit_tests'], (
+        'with -i/-s, all should keep every other test type'
+    )
+    assert 'pypeit_tests' in engine.expand_test_types(['all', 'pypeit_tests'], selected=True), (
+        'pypeit_tests should still run with -i/-s when requested by name'
+    )
+
+
 def test_expand_test_types():
     assert engine.expand_test_types(['all']) == list(engine.test_types()), (
         'all should expand to every test type'
@@ -655,6 +666,71 @@ def test_dependent_vet_tests(suite, monkeypatch):
     text = report.read_text()
     assert 'SKIPPED' in text and 'inst_b/setup1 is not part of this pypeit_test run' in text, (
         'the report should give the reason for the skipped test'
+    )
+
+
+def test_dependent_unit_tests(suite, monkeypatch):
+    # The real plugin, as loaded by tests/conftest.py of a checkout
+    _write(suite['root'] / 'pytest.ini', '[pytest]\naddopts = --import-mode=importlib\n')
+    _write(suite['root'] / 'tests' / 'conftest.py', "pytest_plugins = ['pypeit_test.plugin']\n")
+    dataset_dir = suite['root'] / 'tests' / 'datasets' / 'inst_a' / 'setup2'
+    toml = dataset_dir / 'dataset.toml'
+    toml.write_text(toml.read_text().replace(
+        'development_test = true\n', 'development_test = true\ndepends_on = ["inst_b/setup1"]\n'
+    ))
+    _write(dataset_dir / 'unit' / 'test_other_raw.py', textwrap.dedent('''\
+        import pytest
+
+        @pytest.mark.requires_datasets('inst_b/setup1')
+        def test_reads_other_raw(dataset):
+            dataset.dependency('inst_b/setup1').raw_file('f1.fits.gz')
+
+        def test_own(dataset):
+            dataset.raw_file('f1.fits.gz')
+    '''))
+    report = suite['out'] / 'report.txt'
+    args = ['unit', '--engine', 'new', '-o', suite['out'], '-r', report]
+
+    assert _run(monkeypatch, *args, '-s', 'inst_a/setup2', 'inst_b/setup1') == 0, (
+        'the run with both datasets should pass'
+    )
+    state = json.loads((suite['out'] / 'inst_a' / 'setup2' / 'test_state.json').read_text())
+    assert state['pytest']['unit']['tests'] == 2 and state['pytest']['unit']['skipped'] == 0, (
+        'both unit tests should run'
+    )
+
+    assert _run(monkeypatch, *args, '-s', 'inst_a/setup2') == 0, (
+        'a skipped test is not a failure'
+    )
+    state = json.loads((suite['out'] / 'inst_a' / 'setup2' / 'test_state.json').read_text())
+    assert state['pytest']['unit']['skipped'] == 1, (
+        'the unit test reading the raw data of inst_b/setup1 is skipped'
+    )
+    assert 'inst_b/setup1 is not part of this pypeit_test run' in report.read_text(), (
+        'the report should give the reason for the skipped test'
+    )
+
+
+def test_data_only_dataset(suite, monkeypatch):
+    _write(suite['root'] / 'pytest.ini', '[pytest]\naddopts = --import-mode=importlib\n')
+    _write(suite['root'] / 'tests' / 'conftest.py', "pytest_plugins = ['pypeit_test.plugin']\n")
+    _write(suite['root'] / 'RAW_DATA' / 'inst_d' / 'raw_only' / 'f1.fits.gz', 'raw')
+    dataset_dir = suite['root'] / 'tests' / 'datasets' / 'inst_d' / 'raw_only'
+    _write(dataset_dir / 'dataset.toml', _dataset_toml('inst_d', 'raw_only', ''))
+    _write(dataset_dir / 'unit' / 'test_raw.py', textwrap.dedent('''\
+        def test_raw(dataset):
+            dataset.raw_file('f1.fits.gz')
+    '''))
+    args = ['--engine', 'new', '-o', suite['out']]
+
+    assert _run(monkeypatch, 'reduce', *args) == 0, 'the reduce run should pass'
+    assert not (suite['out'] / 'inst_d').exists(), (
+        'a data-only dataset has nothing to do in a reduce run'
+    )
+    assert _run(monkeypatch, 'unit', *args) == 0, 'the unit run should pass'
+    state = json.loads((suite['out'] / 'inst_d' / 'raw_only' / 'test_state.json').read_text())
+    assert state['pytest']['unit']['tests'] == 1, (
+        'a data-only dataset should run its unit tests'
     )
 
 

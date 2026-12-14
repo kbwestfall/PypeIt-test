@@ -41,7 +41,7 @@ def _registry():
     return SimpleNamespace(
         all_setups=all_setups, all_tests=all_tests,
         raw_dir_name=lambda i: 'p200_ngps' if i.startswith('p200_ngps') else i,
-        dataset_dependencies=lambda i, s: []
+        dataset_dependencies=lambda i, s: [], data_only_setups=lambda: {}
     )
 
 
@@ -242,8 +242,34 @@ def test_real_registry_converts():
     # Data-free: every entry of the real registry maps to a step.
     datasets, ignored = convert.registry_datasets()
     n_setups = sum(len(setups) for setups in registry.all_setups.values())
-    assert len(datasets) == n_setups, 'Every setup in all_setups should become a dataset'
+    n_data_only = sum(len(setups) for setups in registry.data_only_setups().values())
+    assert len(datasets) == n_setups + n_data_only, (
+        'Every setup in all_setups, and every data-only setup, should become a dataset'
+    )
     assert ignored == [], f'Every registry entry should be for a setup in all_setups: {ignored}'
+
+
+def test_data_only_setups(checkout):
+    reg = _registry()
+    reg.data_only_setups = lambda: {'keck_deimos': ['830G_L'], 'p200_ngps_u': ['raw_only']}
+    datasets, _ = convert.registry_datasets(reg)
+    assert datasets[('keck_deimos', '830G_L')] == ('keck_deimos/830G_L', []), (
+        'A data-only setup should become a dataset with no steps'
+    )
+    assert datasets[('p200_ngps_u', 'raw_only')] == ('p200_ngps/raw_only', []), (
+        'A data-only setup should use the instrument\'s raw-data directory'
+    )
+    convert.convert(registry=reg)
+    toml_file = paths.dataset_dir('keck_deimos', '830G_L') / 'dataset.toml'
+    dataset = config.load_dataset(toml_file)
+    assert dataset.steps == [] and dataset.development_test, (
+        'The data-only dataset.toml should have no steps and be a development test'
+    )
+    assert convert.check_equivalence(registry=reg) == [], 'The files should agree'
+
+    reg.data_only_setups = lambda: {'keck_deimos': ['830G_B']}
+    with pytest.raises(convert.ConversionError, match='both a data-only setup'):
+        convert.registry_datasets(reg)
 
 
 def test_registry_dependencies(checkout):

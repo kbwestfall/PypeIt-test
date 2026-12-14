@@ -66,7 +66,11 @@ multi-arm spectrograph) lists them in its dataset's ``depends_on``, names the on
 reads with ``@pytest.mark.requires_datasets(...)``, and reaches them with
 ``dataset.dependency(name)``, a context for that dataset sharing the test's scratch
 directory.  The test runs only when those datasets are part of the same ``pypeit_test``
-run and succeeded; otherwise it is skipped, with the reason.  Like any test, it writes
+run and succeeded; otherwise it is skipped, with the reason.  A unit test that needs the
+raw data of other datasets (e.g. checking that ``pypeit_setup`` separates two setups)
+is declared the same way and reaches their raw data with
+``dataset.dependency(name).raw_file(...)``; it runs when those datasets are part of the
+run, and fails if their raw data is missing.  Like any test, it writes
 only to scratch: copy what it would modify (``pypeit_flux_calib``, for one, rewrites the
 spec1d files it fluxes).  Use this only when a test can't be split into one test per
 dataset.  Logic that more than one dataset uses belongs in
