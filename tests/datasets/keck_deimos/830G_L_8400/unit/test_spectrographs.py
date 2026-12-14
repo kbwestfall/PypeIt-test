@@ -13,3 +13,8 @@ def test_read_raw_and_bpm(dataset):
     assert bpm.shape == (4096, 2048), (
         f'The bad-pixel mask should be (4096, 2048), not {bpm.shape}'
     )
+
+
+def test_bpm(dataset):
+    _, bpm = read_raw_and_bpm(dataset, 'd0914_0002.fits.gz', det=4)
+    assert bpm[0,0] == 1, 'The first pixel of detector 4 should be flagged as bad'

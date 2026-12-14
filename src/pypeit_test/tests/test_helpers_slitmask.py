@@ -4,6 +4,7 @@ tracing and matching replaced by stand-ins.
 """
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from astropy.io import fits
 
@@ -131,3 +132,93 @@ def test_check_maskdef_objects(fake_dataset):
         slitmask.check_maskdef_objects(
             fake_dataset, 'Science/spec1d_a-*.fits', ['gal21', 'gal7']
         )
+
+
+def test_trace_slit_edges(fake_dataset, monkeypatch):
+    synthetic.touch(fake_dataset.raw_dir / 'f1.fits')
+    c = _Calls()
+    par = {'calibrations': {'traceframe': 'traceframe', 'slitedges': 'slitedges'}}
+    instrument = SimpleNamespace(default_pypeit_par=lambda: par, config_specific_par=lambda f: par)
+    monkeypatch.setattr(slitmask, 'load_spectrograph', lambda name: instrument)
+    monkeypatch.setattr(
+        slitmask.buildimage, 'buildimage_fromlist',
+        c.record('buildimage', SimpleNamespace(files=['f1.fits']))
+    )
+    monkeypatch.setattr(slitmask.edgetrace, 'EdgeTraceSet', c.record('edges', 'the edges'))
+    edges = slitmask.trace_slit_edges(fake_dataset, 'keck_deimos', 2, ['f1.fits'], auto=False)
+    assert edges == 'the edges', 'the traced edges should be returned'
+    args, _ = c.calls['buildimage']
+    assert args == (instrument, 2, 'traceframe', [str(fake_dataset.raw_dir / 'f1.fits')]), (
+        'the trace image should be built from the raw flats, on the detector'
+    )
+    args, kwargs = c.calls['edges']
+    assert args[1:] == (instrument, 'slitedges') and kwargs == {'auto': False}, (
+        'the edges should be traced with the configuration-specific parameters'
+    )
+
+
+class _Edges:
+    """
+    Stand-in for :class:`pypeit.edgetrace.EdgeTraceSet` that records the steps run.
+    """
+    def __init__(self, empty_after=None, can_pca=True):
+        self.steps = []
+        self.empty_after = empty_after
+        self._can_pca = can_pca
+        self.par = {'auto_pca': True}
+
+    @property
+    def is_empty(self):
+        return self.empty_after is not None and self.empty_after in self.steps
+
+    def can_pca(self):
+        return self._can_pca
+
+    def __getattr__(self, name):
+        if name in ['initial_trace', 'centroid_refine', 'fit_refine', 'merge_traces',
+                    'pca_refine', 'peak_refine']:
+            return lambda **kwargs: self.steps.append(name)
+        raise AttributeError(name)
+
+
+def test_refine_slit_edges():
+    edges = slitmask.refine_slit_edges(_Edges())
+    assert edges.steps == [
+        'initial_trace', 'centroid_refine', 'fit_refine', 'merge_traces', 'pca_refine',
+        'peak_refine'
+    ], 'every refinement should run, in order'
+    # With no edges, the PCA isn't possible either
+    empty = _Edges(empty_after='initial_trace', can_pca=False)
+    assert slitmask.refine_slit_edges(empty).steps == ['initial_trace'], (
+        'nothing should be refined if the initial trace finds no edges'
+    )
+    assert slitmask.refine_slit_edges(_Edges(can_pca=False)).steps == [
+        'initial_trace', 'centroid_refine', 'fit_refine', 'merge_traces'
+    ], 'the PCA refinements should be skipped if the PCA is not possible'
+
+
+def test_check_slitmask_design(fake_dataset, monkeypatch):
+    synthetic.touch(fake_dataset.raw_dir / 'm.fits')
+    calls = []
+    design = {'nslits': 3, 'slitid': np.arange(3) + 1, 'corners': np.zeros((3, 4, 2))}
+
+    def _get_slitmask(raw_file, det=None):
+        calls.append((raw_file, det))
+        return SimpleNamespace(**design)
+
+    monkeypatch.setattr(
+        slitmask, 'load_spectrograph', lambda name: SimpleNamespace(get_slitmask=_get_slitmask)
+    )
+    slitmask.check_slitmask_design(fake_dataset, 'm.fits', 2, 3)
+    assert calls == [(fake_dataset.raw_dir / 'm.fits', 2)], (
+        'the design should be read from the raw file, for the detector'
+    )
+    with pytest.raises(AssertionError, match='read 3 slits, not 4'):
+        slitmask.check_slitmask_design(fake_dataset, 'm.fits', 2, 4)
+    design['slitid'] = np.array([1, 3, 2])
+    with pytest.raises(AssertionError, match='IDs should run from 1 to 3'):
+        slitmask.check_slitmask_design(fake_dataset, 'm.fits', 2, 3)
+    design['slitid'] = np.arange(3) + 1
+    design['corners'] = np.zeros((3, 2))
+    with pytest.raises(AssertionError, match='corners should be'):
+        slitmask.check_slitmask_design(fake_dataset, 'm.fits', 2, 3)

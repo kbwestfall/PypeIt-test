@@ -13,3 +13,8 @@ def test_read_raw_and_bpm(dataset):
     assert bpm.shape == (2048, 1024), (
         f'The bad-pixel mask should be (2048, 1024), not {bpm.shape}'
     )
+
+
+def test_bpm(dataset):
+    _, bpm = read_raw_and_bpm(dataset, 'LR.20160216.05529.fits.gz', det=2)
+    assert bpm.sum() > 0, 'The bad-pixel mask of detector 2 should flag some pixels'

@@ -360,3 +360,119 @@ Hamspec eras, DeVeny DV1-DV9) were split, one test per setup.
 | `unit/test_spectrographs.py::test_kecknires` | dropped | only instantiated the spectrograph, which PypeIt's `test_spectrographs.py::test_load_spectrograph` covers (decision 6) |
 | `unit/test_spectrographs.py::test_shanekastred` | dropped | as above |
 | `unit/test_spectrographs.py::test_tngdolores` | dropped | as above |
+
+## Phase 7, batch 3: the Keck instrument tests and the multi-setup tests
+
+Every remaining test file in `tests/unit/` moved, except `test_setup_gui.py`, `test_input_files.py`
+and `test_wmko_flux_std.py` (batch 4).  The tests that combine several setups of one
+instrument read the other setups' raw data through `requires_datasets` (Phase 7 decision 1),
+declared in the registry's `_dataset_dependencies`.  The tests that need no data moved to
+PypeIt (decision 5).
+
+| Old test | New location | Notes |
+|---|---|---|
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/1200B_LVM_5200/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/1200B_M_5200/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/1200G_M_5500/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/1200G_M_7750/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/600ZD_M_6500/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/600ZD_tilted/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_LVM_8400/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_L_8100/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_M_8100_26/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_M_8500/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/830G_M_9000_dither/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/900ZD_LVM_5500/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_deimos` | `keck_deimos/900ZD_M_6000/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch; now compares the frame types too (it checked only that each calibration frame was typed; decision 4) |
+| `unit/test_frametype.py::test_mosfire` | `keck_mosfire/Y_multi/unit/test_frametype.py::test_frame_types` | split; checks every frame, science and standard included, as the old test did; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_mosfire` | `keck_mosfire/mask1_K_with_continuum/unit/test_frametype.py::test_frame_types` | split; checks every frame, science and standard included, as the old test did; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_mosfire` | `keck_mosfire/mask1_J_with_continuum/unit/test_frametype.py::test_frame_types` | split; checks every frame, science and standard included, as the old test did; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_nires` | `keck_nires/ABBA_nostandard/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_nires` | `keck_nires/ABBA_nostandard_faint/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_nires` | `keck_nires/ABBA_wstandard/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_nires` | `keck_nires/ABC_nostandard/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_nires` | `keck_nires/ABpat_wstandard/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red` | `keck_lris_red/long_600_7500_d560/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red` | `keck_lris_red/multi_1200_9000_d680/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red` | `keck_lris_red/multi_1200_9000_d680_1x2/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red` | `keck_lris_red/long_400_8500_longread/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red` | `keck_lris_red/long_600_10000_d680/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red` | `keck_lris_red/long_150_7500_d560/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red` | `keck_lris_red/long_300_5000_d560/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red` | `keck_lris_red/long_1200_7500_d560/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red` | `keck_lris_red/mulit_831_8200_d560/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red` | `keck_lris_red/multi_900_5500_d560/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red_orig` | `keck_lris_red_orig/long_1200_7500_d560/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red_orig` | `keck_lris_red_orig/long_150_7500_d500/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red_orig` | `keck_lris_red_orig/long_300_5000/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red_orig` | `keck_lris_red_orig/long_400_8500_d560/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red_orig` | `keck_lris_red_orig/long_600_10000_d460/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red_orig` | `keck_lris_red_orig/long_600_7500_d680/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red_orig` | `keck_lris_red_orig/long_831_8200_d460/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red_orig` | `keck_lris_red_orig/long_900_5500_d560/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red_orig` | `keck_lris_red_orig/multi_600_5000_d500/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_red_mark4` | `keck_lris_red_mark4/multi_600_10000_slitmask/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_blue` | `keck_lris_blue/multi_300_5000_d680/unit/test_frametype.py::test_frame_types` | split; ignores the pixel flats, as the old loop did; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_blue` | `keck_lris_blue/multi_600_4000_slitmask/unit/test_frametype.py::test_frame_types` | split; ignores the pixel flats, as the old loop did; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_blue_orig` | `keck_lris_blue_orig/long_600_4000_d500/unit/test_frametype.py::test_frame_types` | split; ignores the pixel flats, as the old loop did; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_lris_blue_orig` | `keck_lris_blue_orig/multi_1200_3400_d460/unit/test_frametype.py::test_frame_types` | split; ignores the pixel flats, as the old loop did; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_hires` | `keck_hires/J0306+1853_U074_RED_C2_ECH_0.72_XD_1.42_1x3/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_hires` | `keck_hires/J1218+2951_U116Hr_RED_C5_ECH_-0.22_XD_0.21_1x2/unit/test_frametype.py::test_frame_types` | split; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_shane_hamspec` | `shane_hamspec/Hamilton/unit/test_frametype.py::test_frame_types` | split; checks every frame, science and standard included, as the old test did; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_frametype.py::test_shane_hamspec` | `shane_hamspec/Hamilton_e2v/unit/test_frametype.py::test_frame_types` | split; checks every frame, science and standard included, as the old test did; uses `helpers.setups.check_frame_types`; scratch |
+| `unit/test_bpmimage.py::test_keck_lris_red` | `keck_lris_red/long_600_7500_d560/unit/test_spectrographs.py::test_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_bpmimage.py::test_keck_deimos` | `keck_deimos/830G_L_8400/unit/test_spectrographs.py::test_bpm` | uses `helpers.spectrographs.read_raw_and_bpm` |
+| `unit/test_buildimage.py::test_combine_deimos_flats` | `keck_deimos/830G_L_8400/unit/test_buildimage.py::test_combine_flats` |  |
+| `unit/test_buildimage.py::test_lris_red_biases` | `keck_lris_red/multi_600_5000_d560/unit/test_buildimage.py::test_combine_biases` | now asserts the result is a 2D bias image (it had no assertion) |
+| `unit/test_processimage.py::test_instantiate` | `keck_deimos/830G_L_8400/unit/test_load_images.py::test_instantiate` | the rest of the split (the Kast part moved in Phase 5) |
+| `unit/test_processimage.py::test_overscan_subtract` | `keck_deimos/830G_L_8400/unit/test_load_images.py::test_overscan_subtract` |  |
+| `unit/test_processimage.py::test_lacosmic` | `keck_deimos/1200G_M_5500/unit/test_load_images.py::test_lacosmic` |  |
+| `unit/test_traceimage.py::test_process` | `keck_deimos/830G_L_8400/unit/test_buildimage.py::test_trace_image` |  |
+| `unit/test_biasframe.py::test_process_multidet` | `gemini_gmos/GN_HAM_R400_885/unit/test_buildimage.py::test_process_multidet` |  |
+| `unit/test_biasframe.py::test_mosaic_io` | `gemini_gmos/GN_HAM_R400_885/unit/test_buildimage.py::test_mosaic_io` | scratch (it wrote into PypeIt's `pypeit/tests/files/`) |
+| `unit/test_mosaic.py::test_transform` | PypeIt `pypeit/tests/test_mosaic.py::test_transform` | needs no data (decision 5); PypeIt `dev-suite-restructure` branch, commit 7cba9d91d |
+| `unit/test_mosaic.py::test_io` | `gemini_gmos/GN_HAM_R400_885/unit/test_mosaic.py::test_io` | scratch |
+| `unit/test_mosaic.py::test_copy` | `gemini_gmos/GN_HAM_R400_885/unit/test_mosaic.py::test_copy` |  |
+| `unit/test_mosaic.py::test_gemini_gmos` | `gemini_gmos/GN_HAM_R400_885/unit/test_mosaic.py::test_gemini_gmos` |  |
+| `unit/test_opticalmodel.py::test_detectormap` | PypeIt `pypeit/tests/test_opticalmodel.py::test_detectormap` | needs no data (decision 5); PypeIt commit 7cba9d91d |
+| `unit/test_opticalmodel.py::test_deimos_distortion` | PypeIt `pypeit/tests/test_opticalmodel.py::test_deimos_distortion` | as above |
+| `unit/test_opticalmodel.py::test_deimos_mask_coordinates` | `keck_deimos/830G_M_8500/unit/test_slitmask.py::test_deimos_mask_coordinates` |  |
+| `unit/test_opticalmodel.py::test_deimos_ccd_slits` | `keck_deimos/830G_M_8500/unit/test_slitmask.py::test_deimos_ccd_slits` |  |
+| `unit/test_telluric.py::test_telluric_init` | PypeIt `pypeit/tests/test_telluric.py::test_telluric_init` | needs no data (decision 5); `remote_data`, for the telluric grid; PypeIt commit 7cba9d91d |
+| `unit/test_telluric.py::test_telluric_io` | PypeIt `pypeit/tests/test_telluric.py::test_telluric_io` | as above; writes to `tmp_path` |
+| `unit/test_scripts.py::test_view_fits_proc` | `shane_kast_blue/830_3460_d46/unit/test_scripts.py::test_view_fits_proc` |  |
+| `unit/test_scripts.py::test_view_fits_mosaic` | `gemini_gmos/GN_HAM_R400_885/unit/test_scripts.py::test_view_fits_mosaic` |  |
+| `unit/test_scripts.py::test_show_arxiv` | PypeIt `pypeit/tests/test_show_arxiv.py::test_show_arxiv` | needs no data (decision 5); `remote_data`; PypeIt commit 7cba9d91d |
+| `unit/test_metadata.py::test_lris_red_multi_400` | `keck_lris_red/multi_400_8500_d560/unit/test_metadata.py::test_lris_red_multi_400` |  |
+| `unit/test_metadata.py::test_lris_red_multi` | `keck_lris_red/multi_400_8500_d560/unit/test_metadata.py::test_lris_red_multi` | reads the other four multi-slit setups (`requires_datasets`); now asserts every frame gets a configuration (it had no assertion) |
+| `unit/test_metadata.py::test_lris_red_multi_calib` | `keck_lris_red/multi_400_8500_d560/unit/test_metadata.py::test_lris_red_multi_calib` | scratch |
+| `unit/test_metadata.py::test_lris_red_multi_run` | `keck_lris_red/multi_400_8500_d560/unit/test_metadata.py::test_lris_red_multi_run` | reads the other four multi-slit setups (`requires_datasets`) |
+| `unit/test_metadata.py::test_lris_blue_pypeit_overwrite` | `keck_lris_blue/long_400_3400_d560/unit/test_metadata.py::test_lris_blue_pypeit_overwrite` | the raw path is the dataset's raw-data directory (it was rebuilt from the `RAW_DATA` position in the file's path) |
+| `unit/test_pypeitsetup.py::test_run_on_bad_headers` | `keck_lris_red/long_600_7500_d560/unit/test_setups.py::test_run_on_bad_headers` |  |
+| `unit/test_ql.py::test_dither_parse` | `keck_nires/ABBA_nostandard/unit/test_quicklook.py::test_dither_parse`, `::test_dither_parse_offset` | split into its two cases |
+| `unit/test_scienceimage.py::test_proc_diff` | `keck_nires/ABBA_wstandard/unit/test_buildimage.py::test_proc_diff` |  |
+| `unit/test_slitmask.py::test_get_slitmask_mmt_binospec` | `mmt_binospec/Multislit_G270/unit/test_slitmask.py::test_get_slitmask` | split (independent cases); uses `helpers.slitmask.check_slitmask_design` |
+| `unit/test_slitmask.py::test_get_slitmask_mmt_binospec` | `mmt_binospec/Longslit_G600/unit/test_slitmask.py::test_get_slitmask` | split; now also checks the slit ID and corner shape of the single slit |
+| `unit/test_slitmask.py::test_get_slitmask_mmt_binospec` | `mmt_binospec/Longslit_G1000/unit/test_slitmask.py::test_get_slitmask` | as above |
+| `unit/test_chk_calibs.py::test_chk_calibs_not` | `not_alfosc/grism4/unit/test_scripts.py::test_chk_calibs` | scratch |
+| `unit/test_chk_calibs.py::test_chk_calibs_deimos` | `keck_deimos/830G_M_8600/unit/test_scripts.py::test_chk_calibs` | split (independent cases); scratch |
+| `unit/test_chk_calibs.py::test_chk_calibs_deimos` | `keck_deimos/600ZD_M_7500/unit/test_scripts.py::test_chk_calibs` | as above |
+| `unit/test_chk_calibs.py::test_chk_calibs_save_setups` | `keck_deimos/830G_M_8600/unit/test_scripts.py::test_chk_calibs_save_setups` | scratch |
+| `unit/test_maskdesign_matching.py::test_maskdef_id` | `keck_deimos/1200G_Cooper/unit/test_slitmask.py::test_maskdef_id` | split by instrument; uses `helpers.slitmask.trace_slit_edges` |
+| `unit/test_maskdesign_matching.py::test_maskdef_id` | `keck_mosfire/J_multi/unit/test_slitmask.py::test_maskdef_id` | as above |
+| `unit/test_maskdesign_matching.py::test_add_missing_slits` | `keck_deimos/1200G_Cooper/unit/test_slitmask.py::test_add_missing_slits` | split by instrument; uses `helpers.slitmask.refine_slit_edges` |
+| `unit/test_maskdesign_matching.py::test_add_missing_slits` | `keck_mosfire/J_multi/unit/test_slitmask.py::test_add_missing_slits` | as above |
+| `unit/test_maskdesign_matching.py::test_overlapped_slits` | `keck_deimos/1200G_alignslit/unit/test_slitmask.py::test_overlapped_slits` |  |
+| `unit/test_frametype.py::test_vet_assigned_ftypes` | `keck_lris_blue/long_600_4000_d560_slitless/unit/test_frametype.py::test_vet_assigned_ftypes` |  |
+| `unit/test_setups.py::test_setup_keck_lris_red_mark4_multiconfig` | `keck_lris_red_mark4/long_400_8500_d560/unit/test_setups.py::test_multiconfig` | one dataset with two configurations; uses `helpers.setups.check_pypeit_file_groups` |
+| `unit/test_setups.py::test_setup_keck_lris_red_multiconfig` | `keck_lris_red/long_150_7500_d560/unit/test_setups.py::test_multiconfig` | reads `long_1200_7500_d560` (`requires_datasets`); uses `helpers.setups.check_pypeit_file_groups` |
+| `unit/test_setups.py::test_setup_keck_lris_red_orig_multiconfig` | `keck_lris_red_orig/long_900_5500_d560/unit/test_setups.py::test_multiconfig` | reads `long_831_8200_d460` (`requires_datasets`) |
+| `unit/test_setups.py::test_setup_keck_lris_blue_multiconfig` | `keck_lris_blue/multi_300_5000_d680/unit/test_setups.py::test_multiconfig` | reads `multi_600_4000_slitmask` (`requires_datasets`) |
+| `unit/test_setups.py::test_setup_keck_lris_blue_orig_multiconfig` | `keck_lris_blue_orig/long_600_4000_d500/unit/test_setups.py::test_multiconfig` | reads `multi_1200_3400_d460` (`requires_datasets`) |
+| `unit/test_setups.py::test_setup_keck_deimos_multiconfig` | `keck_deimos/830G_L_8100/unit/test_setups.py::test_multiconfig` | reads `830G_L_8400` (`requires_datasets`); uses `helpers.setups.check_setup_groups`; scratch |
+| `unit/test_setups.py::test_setup_keck_deimos_multiconfig_clean` | `keck_deimos/830G_L_8100/unit/test_setups.py::test_multiconfig_clean` | reads `830G_L_8400` (`requires_datasets`) |
+| `unit/test_setups.py::test_setup_keck_mosfire_multiconfig` | `keck_mosfire/K_long/unit/test_setups.py::test_multiconfig` | reads three other setups (`requires_datasets`); the configuration-specific parameters are read for the first science or standard frame (they were read for the last); scratch |
+| `unit/test_setups.py::test_setup_keck_hires_multiconfig` | `keck_hires/J0306+1853_U074_RED_C2_ECH_0.72_XD_1.42_1x3/unit/test_setups.py::test_multiconfig` | reads `J1218+2951_U116Hr_RED_C5_ECH_-0.22_XD_0.21_1x2` (`requires_datasets`); scratch |
+| `unit/test_setups.py::test_setup_keck_nires_comb` | `keck_nires/ABpat_wstandard/unit/test_setups.py::test_science_groups` | split (the setups were independent cases); uses `helpers.setups.check_science_groups` |
+| `unit/test_setups.py::test_setup_keck_nires_comb` | `keck_nires/ABC_nostandard/unit/test_setups.py::test_science_groups` | split (the setups were independent cases); uses `helpers.setups.check_science_groups` |
+| `unit/test_setups.py::test_setup_keck_nires_comb` | `keck_nires/ABBA_nostandard/unit/test_setups.py::test_science_groups` | split (the setups were independent cases); uses `helpers.setups.check_science_groups` |

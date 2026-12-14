@@ -1,7 +1,9 @@
 """
-Helpers for tests of the slit-mask design matching: assigning the mask-design objects
-to the extracted spectra, and adding the objects that weren't detected.
+Helpers for tests of the slit-mask design matching: tracing the slits of a dataset's
+flats, assigning the mask-design objects to the extracted spectra, and adding the
+objects that weren't detected.
 """
+import numpy as np
 from astropy.io import fits
 
 from pypeit import edgetrace
@@ -150,3 +152,104 @@ def check_maskdef_objects(dataset, spec1d, objnames):
     missing = [name for name in objnames if name not in sobjs.MASKDEF_OBJNAME]
     assert len(missing) == 0, f'{what}: slit-mask object(s) {missing} not found'
     return sobjs
+
+
+def trace_slit_edges(dataset, spectrograph, det, flat_files, auto=True):
+    """
+    Combine a dataset's raw flats into a trace image and trace the slit edges.
+
+    Parameters
+    ----------
+    dataset : pypeit_test.plugin.DatasetContext
+        The dataset.
+    spectrograph : str
+        The spectrograph.
+    det : int
+        The detector.
+    flat_files : list of str
+        The raw flats, relative to the dataset's raw-data directory.
+    auto : bool, optional
+        Run the whole edge tracing, including the slit-mask matching.  If False, the
+        edges are only initialized; see :func:`refine_slit_edges`.
+
+    Returns
+    -------
+    pypeit.edgetrace.EdgeTraceSet
+        The edges, traced with the spectrograph's configuration-specific parameters.
+    """
+    instrument = load_spectrograph(spectrograph)
+    par = instrument.default_pypeit_par()
+    trace_image = buildimage.buildimage_fromlist(
+        instrument, det, par['calibrations']['traceframe'],
+        [str(dataset.raw_file(f)) for f in flat_files]
+    )
+    par = instrument.config_specific_par(trace_image.files[0])
+    return edgetrace.EdgeTraceSet(
+        trace_image, instrument, par['calibrations']['slitedges'], auto=auto
+    )
+
+
+def refine_slit_edges(edges):
+    """
+    Run the steps of the automatic edge tracing that precede the slit-mask matching.
+
+    The steps are those of :class:`~pypeit.edgetrace.EdgeTraceSet` with ``auto=True``,
+    up to the PCA refinement: the initial trace, the centroid and fit refinements, the
+    merging of traces, and, if the PCA decomposition is possible, the PCA and peak
+    refinements.
+
+    Parameters
+    ----------
+    edges : pypeit.edgetrace.EdgeTraceSet
+        The edges, initialized with ``auto=False``; changed in place.
+
+    Returns
+    -------
+    pypeit.edgetrace.EdgeTraceSet
+        The same edges.
+    """
+    edges.initial_trace()
+    if not edges.is_empty:
+        edges.centroid_refine()
+    if not edges.is_empty:
+        edges.fit_refine()
+        edges.merge_traces()
+    if edges.par['auto_pca'] and edges.can_pca():
+        edges.pca_refine()
+        edges.peak_refine(rebuild_pca=True)
+    return edges
+
+
+def check_slitmask_design(dataset, filename, det, nslits, spectrograph=None):
+    """
+    Check the slit-mask design read from a raw file: the number of slits, their IDs
+    (1 to the number of slits), and the shape of their corner coordinates.
+
+    Parameters
+    ----------
+    dataset : pypeit_test.plugin.DatasetContext
+        The dataset.
+    filename : str
+        The raw file, relative to the dataset's raw-data directory.
+    det : int
+        The detector.
+    nslits : int
+        The expected number of slits.
+    spectrograph : str, optional
+        The PypeIt spectrograph; defaults to the dataset's instrument.
+
+    Raises
+    ------
+    AssertionError
+        Raised if the design differs.
+    """
+    spec = load_spectrograph(dataset.instrument if spectrograph is None else spectrograph)
+    slits = spec.get_slitmask(dataset.raw_file(filename), det=det)
+    what = f'{filename}, detector {det}'
+    assert slits.nslits == nslits, f'{what}: read {slits.nslits} slits, not {nslits}'
+    assert np.array_equal(slits.slitid, np.arange(nslits) + 1), (
+        f'{what}: the slit IDs should run from 1 to {nslits}'
+    )
+    assert slits.corners.shape == (nslits, 4, 2), (
+        f'{what}: the slit corners should be ({nslits}, 4, 2), not {slits.corners.shape}'
+    )

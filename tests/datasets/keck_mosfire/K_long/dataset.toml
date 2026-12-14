@@ -3,6 +3,7 @@
 instrument = "keck_mosfire"
 setup = "K_long"
 development_test = true
+depends_on = ["keck_mosfire/long2pos1_H", "keck_mosfire/mask1_K_with_continuum", "keck_mosfire/Y_multi"]
 
 [[reduce]]
 pypeit_file = "keck_mosfire_k_long.pypeit"

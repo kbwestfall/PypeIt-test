@@ -588,7 +588,31 @@ _dataset_dependencies = {
         # Fluxing and coadding the two echelle angles of J0100+2802 (H204Hr)
         'J0100+2802_H204Hr_RED_C1_ECH_-0.82_XD_1.62_1x2': [
             'keck_hires/J0100+2802_H204Hr_RED_C1_ECH_0.75_XD_1.69_1x2'
+        ],
+        # A unit test: pypeit_setup separating the configurations of two setups
+        'J0306+1853_U074_RED_C2_ECH_0.72_XD_1.42_1x3': [
+            'keck_hires/J1218+2951_U116Hr_RED_C5_ECH_-0.22_XD_0.21_1x2'
         ]},
+    # The unit tests below check that pypeit_setup separates the configurations of the
+    # raw files of several setups read together
+    'keck_deimos': {
+        '830G_L_8100': ['keck_deimos/830G_L_8400']},
+    'keck_lris_blue': {
+        'multi_300_5000_d680': ['keck_lris_blue/multi_600_4000_slitmask']},
+    'keck_lris_blue_orig': {
+        'long_600_4000_d500': ['keck_lris_blue_orig/multi_1200_3400_d460']},
+    'keck_lris_red': {
+        'long_150_7500_d560': ['keck_lris_red/long_1200_7500_d560'],
+        # Also the metadata of every multi-slit setup read together
+        'multi_400_8500_d560': ['keck_lris_red/multi_1200_9000_d680',
+                                'keck_lris_red/multi_1200_9000_d680_1x2',
+                                'keck_lris_red/multi_600_5000_d560',
+                                'keck_lris_red/multi_900_5500_d560']},
+    'keck_lris_red_orig': {
+        'long_900_5500_d560': ['keck_lris_red_orig/long_831_8200_d460']},
+    'keck_mosfire': {
+        'K_long': ['keck_mosfire/long2pos1_H', 'keck_mosfire/mask1_K_with_continuum',
+                   'keck_mosfire/Y_multi']},
     'vlt_xshooter': {
         # Fluxing and coadding the VIS and NIR arms
         'VIS_2x1': ['vlt_xshooter/NIR', 'vlt_xshooter/NIR_Feige110',
