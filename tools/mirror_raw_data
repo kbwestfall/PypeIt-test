@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""
+Copy ``RAW_DATA`` from Google Drive, either to the S3 mirror or to a developer's machine.
+
+Google Drive holds the authoritative ``RAW_DATA``.  This tool has two modes:
+
+- ``mirror`` syncs it to the S3 mirror (by default ``s3:pypeit/RAW_DATA``) and writes the
+  mirror's manifest, ``manifest.json``, which lists every file with its size and MD5
+  checksum.  Cloud jobs download their raw data from the mirror, guided by the manifest.
+  The mirror is updated by hand, before a cloud run, whenever ``RAW_DATA`` on Google
+  Drive has changed.  It normally runs on Nautilus, in the job that
+  ``nautilus/gen_kube_mirror`` writes, which has the Google Drive service account and
+  the S3 credentials; it uses the remotes in ``nautilus/rclone.conf``.
+- ``local`` copies all of ``RAW_DATA``, or only the raw directories of chosen datasets
+  (selected with ``-i``/``-s`` as ``pypeit_test`` selects them), to the local
+  ``RAW_DATA``.  It uses the developer's own ``rclone`` remote, given with ``--remote``
+  or the ``PYPEIT_RAW_DATA_REMOTE`` environment variable.  It never deletes a local
+  file unless ``--sync`` is given.
+
+The tool needs ``rclone`` on the ``PATH``.  Mirror mode needs only Python's standard
+library, so it runs from a checkout without installing ``pypeit_test`` or PypeIt; local
+mode with ``-i``/``-s`` reads the datasets, which needs PypeIt.
+"""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+# Use this checkout's package, which need not be installed.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from pypeit_test import mirror  # noqa: E402
+from pypeit_test import paths  # noqa: E402
+
+
+def parse_args(argv=None):
+    """
+    Parse the command-line arguments.
+
+    Parameters
+    ----------
+    argv : list of str, optional
+        The arguments; if None, ``sys.argv[1:]`` is used.
+
+    Returns
+    -------
+    argparse.Namespace
+        The parsed arguments.
+    """
+    parser = argparse.ArgumentParser(
+        description='Copy RAW_DATA from Google Drive to the S3 mirror (mirror) or to the '
+                    'local RAW_DATA (local).'
+    )
+    modes = parser.add_subparsers(dest='mode', required=True)
+
+    top = Path(__file__).resolve().parents[1]
+    sub = modes.add_parser(
+        'mirror', help='Sync RAW_DATA to the S3 mirror and write its manifest.',
+        description='Sync RAW_DATA to the S3 mirror, comparing files by checksum, and '
+                    'write the mirror\'s manifest.'
+    )
+    sub.add_argument(
+        '--source', default='gdrive:RAW_DATA',
+        help='The rclone path of the authoritative RAW_DATA.'
+    )
+    sub.add_argument(
+        '--dest', default='s3:pypeit/RAW_DATA',
+        help='The rclone path of the top of the mirror, <remote>:<bucket>/<prefix>.'
+    )
+    sub.add_argument(
+        '--config', default=str(top / 'nautilus' / 'rclone.conf'),
+        help='The rclone configuration file, which defines the remotes.'
+    )
+    sub.add_argument(
+        '--endpoint', default=os.environ.get('ENDPOINT_URL'),
+        help='The URL of the S3 service, overriding the S3 remote\'s; defaults to the '
+             'ENDPOINT_URL environment variable, which Nautilus jobs set to the '
+             'in-cluster endpoint.  Also used for --check-public, which otherwise uses '
+             'https://s3-west.nrp-nautilus.io.'
+    )
+    sub.add_argument(
+        '--check-public', action='store_true', default=False,
+        help='After the sync, check that every file in the mirror, and the manifest, can '
+             'be read without credentials.'
+    )
+    sub.add_argument(
+        '--dry-run', action='store_true', default=False,
+        help='Only report what the sync would change; the manifest is not written.'
+    )
+
+    sub = modes.add_parser(
+        'local', help='Copy RAW_DATA, or chosen raw directories, to the local RAW_DATA.',
+        description='Copy RAW_DATA, or the raw directories of the datasets selected with '
+                    '-i/-s, from your own rclone remote to the local RAW_DATA.'
+    )
+    sub.add_argument(
+        '--remote', default=os.environ.get('PYPEIT_RAW_DATA_REMOTE'),
+        help='The rclone path of RAW_DATA on your remote, e.g. '
+             'mydrive:PypeIt-development-suite/RAW_DATA; defaults to the '
+             'PYPEIT_RAW_DATA_REMOTE environment variable.'
+    )
+    sub.add_argument(
+        '--dest', default=None,
+        help='The local RAW_DATA; defaults to $PYPEIT_TST/RAW_DATA.'
+    )
+    sub.add_argument(
+        '-i', '--instruments', nargs='+', default=None,
+        help='Copy the raw directories of these instruments\' datasets, selected as '
+             'pypeit_test selects them.'
+    )
+    sub.add_argument(
+        '-s', '--setups', nargs='+', default=None,
+        help='Copy the raw directories of these datasets (bare setup names or '
+             '<instrument>/<setup>), selected as pypeit_test selects them.'
+    )
+    sub.add_argument(
+        '--sync', action='store_true', default=False,
+        help='Also delete local files that are not on the remote (within the selected raw '
+             'directories, if any).  By default nothing local is deleted.'
+    )
+    sub.add_argument(
+        '--config', default=None,
+        help='The rclone configuration file; defaults to rclone\'s own.'
+    )
+    sub.add_argument(
+        '--dry-run', action='store_true', default=False,
+        help='Only report what would change.'
+    )
+    return parser.parse_args(argv)
+
+
+def _run(command):
+    """
+    Print and run a command, letting its output through; return its exit code.
+    """
+    print(' '.join(command), flush=True)
+    return subprocess.run(command).returncode
+
+
+def run_mirror(args):
+    """
+    Sync ``RAW_DATA`` to the mirror, and write and check the manifest.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        The parsed arguments of the ``mirror`` mode.
+
+    Returns
+    -------
+    int
+        0 on success; 1 if the sync, the listing or the manifest upload failed, or if
+        ``--check-public`` found files that can't be read without credentials.
+    """
+    command = mirror.mirror_commands(
+        args.source, args.dest, config=args.config, endpoint=args.endpoint,
+        dry_run=args.dry_run
+    )
+    if _run(command) != 0:
+        print('ERROR: the sync failed; the manifest was not updated.', file=sys.stderr)
+        return 1
+    if args.dry_run:
+        return 0
+
+    try:
+        listing = mirror.list_files(args.dest, config=args.config, endpoint=args.endpoint)
+    except subprocess.CalledProcessError as e:
+        print(f'ERROR: could not list the mirror:\n{e.stderr}', file=sys.stderr)
+        return 1
+    manifest = mirror.build_manifest(listing, args.source)
+    files = manifest['files']
+    no_md5 = [path for path, info in files.items() if info['md5'] is None]
+    with tempfile.TemporaryDirectory() as tmp:
+        local = Path(tmp) / mirror.MANIFEST_NAME
+        mirror.write_manifest(local, manifest)
+        command = mirror.rclone_command(
+            'copyto', str(local), mirror.join_remote(args.dest, mirror.MANIFEST_NAME),
+            config=args.config, endpoint=args.endpoint
+        )
+        if _run(command) != 0:
+            print('ERROR: the manifest upload failed.', file=sys.stderr)
+            return 1
+    total = sum(info['size'] for info in files.values())
+    print(f'Wrote the manifest: {len(files)} files, {total / 2**30:.2f} GiB.')
+    if len(no_md5) > 0:
+        print(f'WARNING: {len(no_md5)} file(s) have no MD5 checksum in the mirror, so their '
+              'downloads can only be checked by size, e.g. ' + no_md5[0])
+
+    if not args.check_public:
+        return 0
+    endpoint = 'https://s3-west.nrp-nautilus.io' if args.endpoint is None else args.endpoint
+    print(f'Checking that the mirror can be read without credentials, through {endpoint}...',
+          flush=True)
+    private = mirror.private_files(manifest, endpoint, args.dest)
+    if len(private) == 0:
+        print('Every file can be read without credentials.')
+        return 0
+    print(f'ERROR: {len(private)} file(s) can\'t be read without credentials (e.g. files '
+          'that were in the bucket before the mirror and were left unchanged):\n    '
+          + '\n    '.join(private[:20]) + ('\n    ...' if len(private) > 20 else ''),
+          file=sys.stderr)
+    return 1
+
+
+def _selected_raw_dirs(instruments, setups):
+    """
+    Return the raw directories of the datasets that ``-i``/``-s`` select.
+
+    The datasets are read here rather than at the top of the script, because reading
+    them needs PypeIt, which mirror mode doesn't.
+    """
+    from pypeit_test import config
+    from pypeit_test import engine
+
+    registered, errors = config.load_datasets()
+    if len(errors) > 0:
+        raise engine.SelectionError(
+            'Invalid dataset configuration (see pypeit_test validate):\n' + '\n'.join(errors)
+        )
+    datasets = engine.select_datasets(registered, instruments=instruments, setups=setups)
+    return sorted({dataset.raw for dataset in datasets})
+
+
+def run_local(args):
+    """
+    Copy ``RAW_DATA``, or the selected raw directories, to the local ``RAW_DATA``.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        The parsed arguments of the ``local`` mode.
+
+    Returns
+    -------
+    int
+        0 on success; 1 if a copy failed; 2 if no remote is given or the selection is
+        invalid.
+    """
+    if args.remote is None:
+        print('ERROR: give your rclone path of RAW_DATA with --remote or the '
+              'PYPEIT_RAW_DATA_REMOTE environment variable.', file=sys.stderr)
+        return 2
+    try:
+        dest = paths.raw_data_dir() if args.dest is None else Path(args.dest)
+    except EnvironmentError as e:
+        print(f'ERROR: {e}  Or give the local RAW_DATA with --dest.', file=sys.stderr)
+        return 2
+    raw_dirs = None
+    if args.instruments is not None or args.setups is not None:
+        from pypeit_test import engine
+        try:
+            raw_dirs = _selected_raw_dirs(args.instruments, args.setups)
+        except engine.SelectionError as e:
+            print(f'ERROR: {e}', file=sys.stderr)
+            return 2
+        print(f'Copying {len(raw_dirs)} raw director{"y" if len(raw_dirs) == 1 else "ies"}:'
+              '\n    ' + '\n    '.join(raw_dirs))
+    failed = 0
+    for command in mirror.local_commands(
+        args.remote, dest, raw_dirs=raw_dirs, sync=args.sync, config=args.config,
+        dry_run=args.dry_run
+    ):
+        if _run(command) != 0:
+            failed += 1
+    if failed > 0:
+        print(f'ERROR: {failed} copy command(s) failed.', file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(argv=None):
+    """
+    Run the tool.
+
+    Parameters
+    ----------
+    argv : list of str, optional
+        The command-line arguments; if None, ``sys.argv[1:]`` is used.
+
+    Returns
+    -------
+    int
+        The exit code of the mode that ran (see :func:`run_mirror` and
+        :func:`run_local`).
+    """
+    args = parse_args(argv)
+    return run_mirror(args) if args.mode == 'mirror' else run_local(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

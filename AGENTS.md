@@ -147,8 +147,8 @@ listing must match the current output of `pypeit_test -h`.
 - **`tools/`** — scripts run from a checkout: `build_ql_calibs` (build Quick-Look
   calibrations; writes to the directory given by the `QL_CALIB` environment variable,
   or `./QL_CALIB` if it is not set; the new engine points it at the dataset's own
-  `<workdir>/QL_CALIB`), `source_headless_test.sh`, and `sync_devsuite`
-  (merge the dev suite's `develop`; removed at cut-over).
+  `<workdir>/QL_CALIB`), `source_headless_test.sh`, `sync_devsuite`
+  (merge the dev suite's `develop`; removed at cut-over), and `mirror_raw_data` (below).
 - **`test_priority_list`** — the old engine's slowest→fastest setup ordering for
   parallel scheduling; regenerated on a full passing run.
 - **`timings.json`** — the authoritative run time and disk use of each registered
@@ -159,11 +159,17 @@ listing must match the current output of `pypeit_test -h`.
   report's simulated wall time, `timings.compare_order`); per-dataset changes, which
   vary by tens of percent between Nautilus runs, don't decide it.  A dataset with no
   entry runs last.
-- **`pypeit_syncraw`** — syncs `RAW_DATA` via rclone; its remotes are hard-coded per
-  developer, so it only works for the developers it lists.
+- **`tools/mirror_raw_data`** — copies `RAW_DATA` from Google Drive with `rclone`:
+  `mirror` syncs it to the S3 mirror (`s3:pypeit/RAW_DATA`) and writes the mirror's
+  `manifest.json`; `local` copies all of it, or the raw directories of the datasets
+  `-i`/`-s` select, to the local `RAW_DATA` through the developer's own remote
+  (`--remote` or `PYPEIT_RAW_DATA_REMOTE`), deleting nothing unless `--sync` is given.
+  The manifest code is `src/pypeit_test/mirror.py`, standard library only, so mirror
+  mode runs in a bare Python container.
 - **`nautilus/`** — Kubernetes/Nautilus cluster job generation
-  (`gen_kube_devsuite`), Docker definitions, and S3 report retrieval config for
-  running the full suite remotely.  `gen_kube_devsuite` selects the branches to
+  (`gen_kube_devsuite`, and `gen_kube_mirror` for the job that runs
+  `tools/mirror_raw_data mirror` in the cluster), Docker definitions, and the `rclone`
+  remotes (`rclone.conf`: Google Drive and the S3 mirror).  `gen_kube_devsuite` selects the branches to
   test with `-p/--pypeit_branch` and `-d/--dev_branch`; note that `-p` means
   something different (`--prep_only`) in `pypeit_test`.
 

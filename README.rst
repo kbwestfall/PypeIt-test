@@ -79,8 +79,23 @@ select ``Add shortcut to drive``.
 If you cannot or would rather not use Google Drive for desktop, you can simply
 download the appropriate files directly using the Google Drive web interface
 (although this can be a bit onerous and does not keep in sync with the remote
-Google Drive). Alternately you can use `rclone <https://rclone.org/>`__ to
-manually copy or sync with the Google Drive.
+Google Drive). Alternately you can use `rclone <https://rclone.org/>`__, through
+``tools/mirror_raw_data local``.  Configure an ``rclone`` remote for your Google
+Drive, and give the path of ``RAW_DATA`` on it with ``--remote`` or the
+``PYPEIT_RAW_DATA_REMOTE`` environment variable.  The tool copies all of
+``RAW_DATA``, or only the raw directories of the datasets you select with ``-i``
+and ``-s`` (as ``pypeit_test`` selects them), into ``$PYPEIT_TST/RAW_DATA`` (or
+``--dest``):
+
+.. code-block:: console
+
+    export PYPEIT_RAW_DATA_REMOTE="mydrive:PypeIt-development-suite/RAW_DATA"
+    $PYPEIT_TST/tools/mirror_raw_data local -i shane_kast_blue
+    $PYPEIT_TST/tools/mirror_raw_data local --dry-run
+
+It never deletes a local file unless you add ``--sync``, which also deletes local
+files that are no longer on the Google Drive (only within the selected raw
+directories, if you selected any).
 
 The Google Drive contains the ``RAW_DATA`` directory that must be accessible
 for testing PypeIt (see below).
@@ -646,6 +661,52 @@ download path must be given. For example:
 
     $ ./gen_kube_devsuite test-ubuntu-job test-ubuntu-job.yml --container docker.io/library/ubuntu:22.04
 
+
+The S3 mirror of RAW_DATA
+-------------------------
+
+Google Drive holds the authoritative ``RAW_DATA``.  Cloud jobs download their raw
+data from a mirror of it in the Nautilus S3 storage, ``s3://pypeit/RAW_DATA``,
+whose files are publicly readable.  Because the bucket can't be listed without
+credentials, the mirror has a manifest, ``s3://pypeit/RAW_DATA/manifest.json``,
+which lists every file with its size and MD5 checksum.
+
+**Update the mirror by hand before a cloud run, whenever** ``RAW_DATA`` **on the
+Google Drive has changed** (e.g., a dataset was added).  The update runs on
+Nautilus, as a job that clones ``PypeIt-test`` and runs ``tools/mirror_raw_data
+mirror``.  The job syncs the Google Drive to the mirror, copying only the files
+whose contents changed, writes the manifest, and checks that every file can be
+read without credentials.  It uses the cluster's Google Drive service account and
+S3 credentials.  The job's YAML file, ``nautilus/mirror_raw_data.yaml``, is
+written by ``gen_kube_mirror`` and doesn't change between updates, so it can be
+submitted again as it is:
+
+.. code-block:: console
+
+    $ cd $PYPEIT_TST/nautilus
+    $ kubectl -n pypeit create -f mirror_raw_data.yaml
+    $ kubectl -n pypeit logs -f job/pypeit-mirror-raw-data
+
+The job's output is also uploaded to
+``s3://pypeit/Logs/pypeit-mirror-raw-data-<UTC time>.log``.  Kubernetes deletes
+the finished job after a day (``--ttl``), freeing its name for the next update;
+to update again sooner, delete it with ``kubectl -n pypeit delete job
+pypeit-mirror-raw-data``.
+
+Regenerate the YAML file only to change the ``PypeIt-test`` fork or branch the job
+clones, its container, or its options (see ``./gen_kube_mirror -h``).  For
+example, ``--dry_run`` only reports what the sync would change:
+
+.. code-block:: console
+
+    $ ./gen_kube_mirror mirror_raw_data.yaml --dev_fork <PypeIt-test repository URL> -d develop
+
+The mirror can also be updated from your own machine, if your AWS credentials can
+write to the bucket: ``tools/mirror_raw_data mirror`` uses the remotes in
+``nautilus/rclone.conf``, so pass ``--source`` with your own Google Drive remote
+(and ``--config`` with an ``rclone`` configuration that defines it and an S3 remote
+like the one in ``nautilus/rclone.conf``).  That moves every changed file through
+your machine, so it suits small updates.
 
 Additional Options
 ------------------
