@@ -31,13 +31,14 @@ pytest results are read from JUnit XML files rather than from pytest's console
 output.  The engine logs through PypeIt's logger, to the console and to
 ``<outputdir>/pypeit_test.log``.
 """
-import concurrent.futures
 import dataclasses
 import datetime
+import functools
 from importlib import resources
 import json
 import logging
 import os
+import statistics
 from pathlib import Path
 import shutil
 import subprocess
@@ -49,10 +50,13 @@ import xml.etree.ElementTree as ElementTree
 import pypeit
 from pypeit import log
 
+from . import cloud
 from . import config
 from . import paths
+from . import schedule
 from . import steps
 from . import timings
+from . import transport
 
 
 class SelectionError(Exception):
@@ -1517,10 +1521,12 @@ def order_for_dependencies(plans):
     return ordered
 
 
-def _run_job(plan, reporter, reuse, show_warnings, finished, dependencies, selected):
+def _run_job(reporter, reuse, show_warnings, selected, plan, dependencies):
     """
-    Run one dataset's job, recording an unexpected exception as a job error, and set
-    the ``finished`` event when it ends.
+    Run one dataset's job, recording an unexpected exception as a job error.
+
+    The first four arguments are bound with :func:`functools.partial`; the scheduler
+    supplies ``plan`` and ``dependencies`` (see :class:`pypeit_test.schedule.Scheduler`).
     """
     try:
         return run_dataset(
@@ -1530,8 +1536,154 @@ def _run_job(plan, reporter, reuse, show_warnings, finished, dependencies, selec
     except Exception:
         log.error(f'{plan.name}: exception in the job:\n{traceback.format_exc()}')
         return DatasetResult(plan=plan, errors=[f'Exception: {traceback.format_exc()}'])
-    finally:
-        finished.set()
+
+
+def _stop_job(reporter, plan, errors):
+    """
+    Return the result of a job that couldn't run, e.g. because its FETCH failed, with
+    every planned step reported as skipped.
+
+    ``reporter`` is bound with :func:`functools.partial`; the scheduler supplies
+    ``plan`` and ``errors``.
+    """
+    result = DatasetResult(plan=plan, errors=list(errors))
+    for step in plan.steps:
+        step_result = _skipped_result(step, 'Not run: the dataset\'s job could not start')
+        result.steps.append(step_result)
+        reporter.step_done(plan, step_result)
+    log.error(f'{plan.name}: the job could not start:\n    ' + '\n    '.join(errors))
+    return result
+
+
+def raw_dirs_read(plan, registered):
+    """
+    Return the raw directories a dataset's job reads.
+
+    These are the dataset's own, if the plan reads raw data, and, if it runs unit
+    tests, those of the datasets it depends on, whose raw data its unit tests read.
+
+    Parameters
+    ----------
+    plan : TestPlan
+        The plan.
+    registered : dict
+        Maps every dataset's name to its :class:`pypeit_test.config.Dataset`.
+
+    Returns
+    -------
+    list of str
+        The raw directories, relative to ``RAW_DATA``, sorted.
+    """
+    raws = {plan.dataset.raw} if plan.needs_raw() else set()
+    if plan.unit_dir is not None:
+        raws |= {registered[d].raw for d in plan.dataset.depends_on if d in registered}
+    return sorted(raws)
+
+
+def product_footprints(names, reference):
+    """
+    Return each dataset's product disk use, for the disk budget.
+
+    The values come from the authoritative ``timings.json``.  A dataset without one is
+    given the median of the known values (or 1 GiB if none are known), and is logged.
+
+    Parameters
+    ----------
+    names : list of str
+        The datasets.
+    reference : dict
+        The authoritative timings (see :func:`pypeit_test.timings.load`).
+
+    Returns
+    -------
+    dict
+        Maps each name to its product disk use, in bytes.
+    """
+    known = [v['disk'] for v in reference.values() if v.get('disk') is not None]
+    default = 2**30 if len(known) == 0 else int(statistics.median(known)) * 1024
+    footprints = {}
+    unknown = []
+    for name in names:
+        disk = reference.get(name, {}).get('disk')
+        if disk is None:
+            unknown.append(name)
+            footprints[name] = default
+        else:
+            footprints[name] = disk * 1024
+    if len(unknown) > 0:
+        log.info(
+            f'No measured disk use for {", ".join(unknown)}; the disk budget assumes '
+            f'{default / 2**30:.2f} GiB each (the median of the measured datasets)'
+        )
+    return footprints
+
+
+def cloud_stages(pargs, outputdir):
+    """
+    Set up the cloud stages the command line asks for.
+
+    Parameters
+    ----------
+    pargs : argparse.Namespace
+        The parsed command line of ``pypeit_test``.
+    outputdir : pathlib.Path
+        The run's output directory.
+
+    Returns
+    -------
+    pypeit_test.schedule.CloudStages or None
+        The stages, or None if none were requested.
+
+    Raises
+    ------
+    pypeit_test.transport.TransportError
+        Raised if FETCH was requested and the mirror's manifest can't be read.
+    """
+    fetch = pargs.fetch or pargs.cloud
+    clean = pargs.cleanup or pargs.cloud
+    if not fetch and not clean and pargs.upload is None:
+        return None
+    source = None
+    manifest = None
+    if fetch:
+        source = transport.mirror_from(pargs.mirror)
+        manifest = source.manifest()
+        log.info(f'FETCH from {source}: its manifest lists {len(manifest["files"])} files')
+    destination = None if pargs.upload is None else transport.destination_from(pargs.upload)
+    return schedule.CloudStages(
+        raw_root=paths.raw_data_dir(), source=source, manifest=manifest,
+        destination=destination, cleanup=clean, ledger=cloud.Ledger(outputdir / 'fetched.json')
+    )
+
+
+def upload_run_files(destination, files, outputdir):
+    """
+    UPLOAD the run-level files: the report, the CSV, ``timings.json`` and the run log.
+
+    Parameters
+    ----------
+    destination : pypeit_test.transport.Destination
+        Where to send them.
+    files : list of pathlib.Path
+        The files; those that don't exist are skipped.
+    outputdir : pathlib.Path
+        The run's output directory; a file inside it keeps its relative path (see
+        :func:`pypeit_test.cloud.run_key`).
+
+    Returns
+    -------
+    list of str
+        The problems; empty if every file was uploaded.
+    """
+    errors = []
+    for path in files:
+        if not Path(path).is_file():
+            continue
+        try:
+            destination.upload(Path(path), cloud.run_key(path, outputdir))
+        except transport.TransportError as e:
+            errors.append(str(e))
+    return errors
 
 
 def run(pargs):
@@ -1552,12 +1704,19 @@ def run(pargs):
     start = datetime.datetime.now()
     outputdir = Path(pargs.outputdir).absolute()
     outputdir.mkdir(parents=True, exist_ok=True)
-    init_logging(outputdir, quiet=pargs.quiet, verbose=pargs.verbose)
+    log_file = init_logging(outputdir, quiet=pargs.quiet, verbose=pargs.verbose)
     try:
         types, registered, plans, selected = load_selection(pargs, outputdir)
     except (SelectionError, PlanError) as e:
         log.error(str(e))
         return 1
+    try:
+        stages = cloud_stages(pargs, outputdir)
+    except transport.TransportError as e:
+        log.error(str(e))
+        return 1
+    if stages is not None and stages.cleanup and stages.destination is None:
+        log.warning('--cleanup without --upload deletes each dataset\'s logs and results too')
     if any(len(plan.steps) > 0 for plan in plans) and shutil.which('run_pypeit') is None:
         log.error('PypeIt is not installed: run_pypeit is not on the PATH')
         return 1
@@ -1593,17 +1752,22 @@ def run(pargs):
         run_result.pytest.append(run_pytest(**kwargs))
         reporter.pytest_done(run_result.pytest[-1])
 
-    finished = {plan.dataset.name: threading.Event() for plan in plans}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=pargs.threads) as pool:
-        futures = [
-            pool.submit(
-                _run_job, plan, reporter, pargs.reuse, pargs.show_warnings,
-                finished[plan.dataset.name],
-                {d: finished[d] for d in plan.dataset.depends_on if d in finished}, selected
-            )
-            for plan in plans
-        ]
-        results = [future.result() for future in futures]
+    by_name = {dataset.name: dataset for dataset in registered}
+    budget = None if pargs.disk_budget is None else int(pargs.disk_budget * 2**30)
+    scheduler = schedule.Scheduler(
+        plans, functools.partial(_run_job, reporter, pargs.reuse, pargs.show_warnings, selected),
+        functools.partial(_stop_job, reporter), threads=pargs.threads,
+        raw_dirs=(
+            None if stages is None
+            else {plan.dataset.name: raw_dirs_read(plan, by_name) for plan in plans}
+        ),
+        products=(
+            None if budget is None
+            else product_footprints([plan.dataset.name for plan in plans], reference)
+        ),
+        budget=budget, stages=stages
+    )
+    results = scheduler.run()
     run_result.datasets = sorted(results, key=lambda r: r.plan.dataset.name)
 
     if coverage:
@@ -1634,7 +1798,8 @@ def run(pargs):
     run_result.end = datetime.datetime.now()
 
     report = pargs.report
-    if report is None and pargs.quiet:
+    uploading = stages is not None and stages.destination is not None
+    if report is None and (pargs.quiet or uploading):
         report = outputdir / 'pypeit_test_results.txt'
     if report is not None:
         Path(report).write_text('\n'.join(report_lines(run_result, detailed=True)) + '\n')
@@ -1647,4 +1812,16 @@ def run(pargs):
     else:
         log.info('\n'.join(summary))
     log.close_file()
-    return min(run_result.num_failed(), 255)
+    num_failed = run_result.num_failed()
+    if uploading:
+        files = [report, updated_file, log_file] + (
+            [] if pargs.csv is None else [pargs.csv]
+        )
+        errors = upload_run_files(stages.destination, files, outputdir)
+        if len(errors) > 0:
+            print(
+                'ERROR: UPLOAD of the run files failed:\n    ' + '\n    '.join(errors),
+                file=sys.stderr
+            )
+            num_failed += 1
+    return min(num_failed, 255)

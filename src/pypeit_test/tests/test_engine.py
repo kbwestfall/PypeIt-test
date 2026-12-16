@@ -6,9 +6,11 @@ scripts it calls are replaced by stand-ins on the ``PATH`` (:data:`FAKE_SCRIPT`)
 records its command line, writes the products the real script would, and fails or
 writes nothing when told to by an environment variable.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import textwrap
 from types import SimpleNamespace
@@ -801,6 +803,10 @@ def test_dataset_outside_development_tests(suite, monkeypatch):
 @pytest.mark.parametrize('args, message', [
     (['reduce', '--steps', 'reduce'], '--steps requires --engine new'),
     (['reduce', '--engine', 'new', '-p'], '--prep_only is not supported by the new engine'),
+    (['reduce', '--fetch'], '--fetch requires --engine new'),
+    (['reduce', '--upload', 'up'], '--upload requires --engine new'),
+    (['reduce', '--engine', 'new', '--cloud'], '--cloud requires --upload'),
+    (['reduce', '--engine', 'new', '--disk-budget', '0'], '--disk-budget must be positive'),
 ])
 def test_engine_options(suite, monkeypatch, capsys, args, message):
     assert _run(monkeypatch, *args) == 1, 'the wrong options for the engine should fail'
@@ -1016,3 +1022,89 @@ def test_authoritative_timings_are_well_formed():
         assert values['duration'] >= 0 and values['disk'] >= 0, (
             f'{name} should have non-negative values'
         )
+
+
+# ---------------------------------------------------------------------------------------
+# Cloud stages
+
+
+def _mirror_raw_data(suite):
+    """
+    Move the synthetic RAW_DATA into a mirror with a manifest, leaving none locally.
+    """
+    raw = suite['root'] / 'RAW_DATA'
+    mirror_dir = suite['out'].parent / 'mirror'
+    shutil.copytree(raw, mirror_dir)
+    files = {}
+    for path in sorted(p for p in mirror_dir.rglob('*') if p.is_file()):
+        data = path.read_bytes()
+        files[path.relative_to(mirror_dir).as_posix()] = {
+            'size': len(data), 'md5': hashlib.md5(data).hexdigest()
+        }
+    (mirror_dir / 'manifest.json').write_text(json.dumps({'files': files}))
+    return mirror_dir
+
+
+def test_cloud_run(suite, monkeypatch):
+    mirror_dir = _mirror_raw_data(suite)
+    shutil.rmtree(suite['root'] / 'RAW_DATA')
+    up = suite['out'].parent / 'up'
+    status = _run(
+        monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-i', 'inst_a', 'inst_b',
+        '-t', 2, '--cloud', '--mirror', mirror_dir, '--upload', up, '--disk-budget', 100
+    )
+    assert status == 0, 'the cloud run should pass'
+    for name in ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1']:
+        assert (up / name / 'logs' / 'reduce.log').is_file(), f'{name}: its logs are uploaded'
+        state = json.loads((up / name / 'test_state.json').read_text())
+        assert state['steps']['reduce']['status'] == 'passed', (
+            f'{name}: its uploaded test_state.json should record the passed reduction'
+        )
+        assert not (up / name / 'Science').exists(), f'{name}: products are never uploaded'
+        assert not (suite['out'] / name).exists(), f'{name}: its output directory is cleaned up'
+    for name in ['pypeit_test_results.txt', 'timings.json', 'pypeit_test.log']:
+        assert (up / name).is_file(), f'the run\'s {name} should be uploaded'
+    raw = suite['root'] / 'RAW_DATA'
+    assert not any(p.is_file() for p in raw.rglob('*')), 'the fetched raw data is cleaned up'
+    assert json.loads((suite['out'] / 'fetched.json').read_text()) == {}, (
+        'the ledger should be empty once everything is cleaned up'
+    )
+
+
+def test_fetch_keeps_local_raw_data(suite, monkeypatch):
+    mirror_dir = _mirror_raw_data(suite)
+    raw_file = suite['root'] / 'RAW_DATA' / 'inst_a' / 'setup2' / 'f1.fits.gz'
+    other = suite['root'] / 'RAW_DATA' / 'inst_b' / 'setup1' / 'f1.fits.gz'
+    other.unlink()
+    status = _run(
+        monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-s', 'inst_a/setup2',
+        'inst_b/setup1', '--fetch', '--cleanup', '--mirror', mirror_dir
+    )
+    assert status == 0, 'the run should pass'
+    assert raw_file.read_text() == 'raw', 'a local raw file should never be deleted'
+    assert not other.exists(), 'the file FETCH downloaded should be deleted by CLEANUP'
+    assert other.parent.is_dir(), 'a directory that was already there should be kept'
+
+
+def test_fetch_mismatch_fails_the_dataset(suite, monkeypatch):
+    mirror_dir = _mirror_raw_data(suite)
+    raw_file = suite['root'] / 'RAW_DATA' / 'inst_a' / 'setup2' / 'f1.fits.gz'
+    raw_file.write_text('a different file')
+    report = suite['out'] / 'report.txt'
+    status = _run(
+        monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-s', 'inst_a/setup2',
+        'inst_b/setup1', '--fetch', '--mirror', mirror_dir, '-r', report
+    )
+    assert status == 1, 'the dataset whose local raw data differs should fail'
+    assert raw_file.read_text() == 'a different file', 'the local file should be left alone'
+    assert 'differs from the mirror' in report.read_text(), 'the report should give the reason'
+    assert _state(suite, 'inst_b/setup1')['reduce'] == 'passed', 'the other dataset should run'
+
+
+def test_fetch_without_a_manifest(suite, monkeypatch):
+    status = _run(
+        monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-i', 'inst_a',
+        '--fetch', '--mirror', suite['out'].parent / 'no_mirror'
+    )
+    assert status == 1, 'a run whose mirror has no manifest should not start'
+    assert _recorded(suite) == [], 'nothing should run'

@@ -791,6 +791,38 @@ def parser(options=None):
         '--json', default=False, action='store_true',
         help='With plan: print the plan as JSON.'
     )
+    parser.add_argument(
+        '--fetch', default=False, action='store_true',
+        help='New engine only: before each dataset runs, download the files of its raw '
+             'directories that are missing from RAW_DATA, from the mirror (--mirror).  A '
+             'file already in RAW_DATA is never overwritten.'
+    )
+    parser.add_argument(
+        '--mirror', type=str, default='https://s3-west.nrp-nautilus.io/pypeit/RAW_DATA',
+        help='With --fetch or --cloud: the mirror of RAW_DATA, a URL or a directory, with '
+             'its manifest.json at the top.'
+    )
+    parser.add_argument(
+        '--upload', type=str, default=None,
+        help='New engine only: when each dataset finishes, upload its logs and results '
+             '(never its reduction products) to this s3:// prefix or directory, and the '
+             'run\'s report, CSV, timings and log at the end.'
+    )
+    parser.add_argument(
+        '--cleanup', default=False, action='store_true',
+        help='New engine only: delete each dataset\'s output directory, and the raw data '
+             '--fetch downloaded, once no remaining dataset needs them.'
+    )
+    parser.add_argument(
+        '--cloud', default=False, action='store_true',
+        help='New engine only: --fetch and --cleanup; requires --upload.'
+    )
+    parser.add_argument(
+        '--disk-budget', dest='disk_budget', type=float, default=None,
+        help='New engine only: the disk space, in GiB, the run may use for raw data, '
+             'products and the PypeIt cache; a dataset starts only when its footprint '
+             'fits.  Unlimited by default.'
+    )
     # Intermixed, so that options may come between the test types, e.g. plan --json all
     return parser.parse_intermixed_args(options)
 
@@ -813,10 +845,16 @@ def check_engine_options(pargs):
     if pargs.engine == 'old' and 'plan' not in pargs.tests:
         new_only = {
             '--steps': pargs.steps is not None, '--reuse': pargs.reuse,
-            '--no-deps': pargs.no_deps
+            '--no-deps': pargs.no_deps, '--fetch': pargs.fetch,
+            '--upload': pargs.upload is not None, '--cleanup': pargs.cleanup,
+            '--cloud': pargs.cloud, '--disk-budget': pargs.disk_budget is not None
         }
         errors += [f'{name} requires --engine new' for name, given in new_only.items() if given]
     else:
+        if pargs.cloud and pargs.upload is None:
+            errors.append('--cloud requires --upload')
+        if pargs.disk_budget is not None and pargs.disk_budget <= 0:
+            errors.append('--disk-budget must be positive')
         dropped = {'--prep_only': pargs.prep_only, '--debug': pargs.debug}
         errors += [
             f'{name} is not supported by the new engine (use --steps or -i instead)'

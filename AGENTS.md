@@ -106,6 +106,13 @@ listing must match the current output of `pypeit_test -h`.
     expansion, the per-dataset jobs and their `test_state.json`, the pytest stages
     (read from JUnit XML), and reporting; also `pypeit_test plan`.
   - `timings.py` — `timings.json` and `pypeit_test timings`.
+  - `schedule.py` — the new engine's scheduler: starts each dataset's job in order on
+    the workers, admits it within the disk budget, and runs the cloud stages around it,
+    with reference counts for shared raw directories and `depends_on`.
+  - `cloud.py` — the cloud stages (FETCH, UPLOAD, CLEANUP) and the ledger of fetched
+    files, `<outputdir>/fetched.json`; CLEANUP deletes only what the ledger lists.
+  - `transport.py` — where FETCH reads (`HttpMirror`, `LocalMirror`) and UPLOAD writes
+    (`S3Destination`, `LocalDestination`); the harness tests use the local ones.
   - `plugin.py` — the pytest plugin for the tests in the dataset directories, loaded
     by `tests/conftest.py`: the `dataset` fixture (a `DatasetContext`), the
     `--redux_out`, `--steps` and `--run_datasets` options, the `requires_steps` and

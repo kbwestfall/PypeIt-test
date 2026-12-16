@@ -396,6 +396,41 @@ The run never changes the authoritative copy; replacing it with an updated one, 
 from a Nautilus run, is a decision for a pull request.  (The disk use is kept for the
 disk budget of cloud runs.)
 
+**Cloud stages.**  A cloud run wraps each dataset's job in three more stages, which are
+off by default and run only when asked for:
+
+- ``--fetch`` downloads, before the dataset runs, the files of its raw directories that
+  are missing from ``RAW_DATA``.  They come from the S3 mirror (see `The S3 mirror of
+  RAW_DATA`_), or from the mirror given by ``--mirror`` (a URL or a directory), and each
+  is checked against the size and MD5 in the mirror's manifest.  A file already in
+  ``RAW_DATA`` is never overwritten: one whose size differs from the manifest fails the
+  dataset instead.  A raw directory missing from the manifest fails the dataset too; run
+  the mirror to add it.
+- ``--upload <prefix>`` sends, as each dataset finishes, its logs and results (the step
+  logs, the pytest logs and JUnit files, ``test_state.json``, and PypeIt's own logs and
+  environment files) to ``<prefix>/<instrument>/<setup>/``, and at the end the run's
+  report, CSV, ``timings.json`` and ``pypeit_test.log`` to ``<prefix>/``.  The prefix is
+  an ``s3://`` location (uploaded with ``aws s3 cp``) or a directory.  Reduction
+  products are never uploaded.  A failed upload counts as a failure of the dataset.
+- ``--cleanup`` deletes each dataset's output directory, and the raw files ``--fetch``
+  downloaded, once no remaining dataset in the run needs them: a raw directory shared by
+  several datasets is fetched once and kept until the last of them finishes, and the
+  products of a dataset that others depend on are kept until they finish.  It deletes
+  only what ``--fetch`` recorded in ``<outputdir>/fetched.json``, so a local
+  ``RAW_DATA`` is never reduced.
+
+``--cloud`` is ``--fetch --cleanup`` and requires ``--upload``.  ``--disk-budget <GiB>``
+limits the disk a run uses: a dataset starts only when its footprint (the raw data still
+to download, its product disk use from ``timings.json``, and a 10 GiB reserve for the
+PypeIt cache, counted once) fits within the budget.  Datasets start in the run's order,
+so a dataset that doesn't fit holds back the ones behind it; one too large for the
+budget on its own runs alone.  For example, to run one dataset as a cloud job would,
+with a local directory standing in for S3:
+
+.. code-block:: console
+
+    $ pypeit_test reduce vet --engine new -s shane_kast_blue/600_4310_d55 --cloud --upload /tmp/upload
+
 **Options.**  The new engine accepts the same options as the old one, except
 ``-p/--prep_only`` (use ``plan`` to see what would run, or ``--steps pypeit_setup`` to
 run only ``pypeit_setup``) and ``--debug`` (use ``-i shane_kast_blue``).  ``-q`` shows
@@ -738,7 +773,8 @@ Additional Options
                        [-s SETUPS [SETUPS ...]] [--debug] [-p] [-m] [-t THREADS]
                        [-q] [-v] [--coverage COVERAGE] [-r REPORT] [-c CSV] [-w]
                        [--engine {old,new}] [--steps STEPS] [--reuse] [--no-deps]
-                       [--json]
+                       [--json] [--fetch] [--mirror MIRROR] [--upload UPLOAD]
+                       [--cleanup] [--cloud] [--disk-budget DISK_BUDGET]
                        tests [tests ...]
 
     Run pypeit tests on a set of instruments. Typical call for testing pypeit when
@@ -754,13 +790,13 @@ Additional Options
       tests                 Which test types to run. Options are: pypeit_tests,
                             unit, reduce, afterburn, ql, vet, or all. With -i or
                             -s, all leaves out pypeit_tests (PypeIt's own unit
-                            tests), which then run only if named. Use list to
-                            show all supported instruments and setups. Use
-                            validate to check every dataset.toml and the input
-                            files it names, without running anything or needing
-                            raw data. Use plan, followed by test types, to show
-                            what the new engine would run, without running it. Use
-                            timings to compare a run's measured timings with the
+                            tests), which then run only if named. Use list to show
+                            all supported instruments and setups. Use validate to
+                            check every dataset.toml and the input files it names,
+                            without running anything or needing raw data. Use
+                            plan, followed by test types, to show what the new
+                            engine would run, without running it. Use timings to
+                            compare a run's measured timings with the
                             authoritative ones (see pypeit_test timings -h).
 
     options:
@@ -810,3 +846,25 @@ Additional Options
       --no-deps             New engine only: run exactly the --steps kinds, on
                             whatever products exist. (default: False)
       --json                With plan: print the plan as JSON. (default: False)
+      --fetch               New engine only: before each dataset runs, download
+                            the files of its raw directories that are missing from
+                            RAW_DATA, from the mirror (--mirror). A file already
+                            in RAW_DATA is never overwritten. (default: False)
+      --mirror MIRROR       With --fetch or --cloud: the mirror of RAW_DATA, a URL
+                            or a directory, with its manifest.json at the top.
+                            (default: https://s3-west.nrp-
+                            nautilus.io/pypeit/RAW_DATA)
+      --upload UPLOAD       New engine only: when each dataset finishes, upload
+                            its logs and results (never its reduction products) to
+                            this s3:// prefix or directory, and the run's report,
+                            CSV, timings and log at the end. (default: None)
+      --cleanup             New engine only: delete each dataset's output
+                            directory, and the raw data --fetch downloaded, once
+                            no remaining dataset needs them. (default: False)
+      --cloud               New engine only: --fetch and --cleanup; requires
+                            --upload. (default: False)
+      --disk-budget DISK_BUDGET
+                            New engine only: the disk space, in GiB, the run may
+                            use for raw data, products and the PypeIt cache; a
+                            dataset starts only when its footprint fits. Unlimited
+                            by default. (default: None)
