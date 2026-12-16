@@ -168,8 +168,12 @@ def test_mirror_commands():
     )
     joined = ' '.join(command)
     for option in ['--config rclone.conf', '--s3-endpoint http://s3.internal', '--dry-run',
-                   '--checksum', f'--exclude /{mirror.MANIFEST_NAME}', '--exclude .DS_Store']:
+                   '--checksum', f'--exclude /{mirror.MANIFEST_NAME}']:
         assert option in joined, f'The sync should have {option}'
+    excluded = [command[i+1] for i, c in enumerate(command) if c == '--exclude']
+    assert excluded == [f'/{mirror.MANIFEST_NAME}'], (
+        'The sync should leave out only the manifest, so the mirror matches Google Drive'
+    )
     plain = mirror.mirror_commands('gdrive:RAW_DATA', 's3:pypeit/RAW_DATA')
     for option in ['--config', '--s3-endpoint', '--dry-run']:
         assert option not in plain, f'{option} should be given only when asked for'

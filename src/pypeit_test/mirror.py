@@ -369,7 +369,9 @@ def mirror_commands(source, dest, config=None, endpoint=None, dry_run=False):
 
     The sync compares the files by their MD5 checksums, which Google Drive and S3 both
     provide, so a file is copied only if its contents changed.  It never deletes the
-    manifest, and it leaves out macOS ``.DS_Store`` files.
+    manifest.  Every other file is mirrored as it is on Google Drive, including
+    hidden ones (e.g. macOS ``.DS_Store``), so any difference between the two
+    stands out.
 
     Parameters
     ----------
@@ -387,8 +389,8 @@ def mirror_commands(source, dest, config=None, endpoint=None, dry_run=False):
     """
     return rclone_command(
         'sync', source, dest, config=config, endpoint=endpoint, dry_run=dry_run,
-        options=['--checksum', '--fast-list', '--exclude', f'/{MANIFEST_NAME}', '--exclude',
-                 '.DS_Store', '--stats-one-line', '--stats', '60s', '-v']
+        options=['--checksum', '--fast-list', '--exclude', f'/{MANIFEST_NAME}',
+                 '--stats-one-line', '--stats', '60s', '-v']
     )
 
 

@@ -719,7 +719,7 @@ example, ``--dry_run`` only reports what the sync would change:
 
 .. code-block:: console
 
-    $ ./gen_kube_mirror mirror_raw_data.yaml --dev_fork <PypeIt-test repository URL> -d develop
+    $ ./gen_kube_mirror mirror_raw_data_dry.yaml --dev_fork <PypeIt-test repository URL> -d develop --dry_run
 
 The mirror can also be updated from your own machine, if your AWS credentials can
 write to the bucket: ``tools/mirror_raw_data mirror`` uses the remotes in
