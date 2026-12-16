@@ -97,6 +97,26 @@ It never deletes a local file unless you add ``--sync``, which also deletes loca
 files that are no longer on the Google Drive (only within the selected raw
 directories, if you selected any).
 
+An ``rclone`` Google Drive remote lists ``My Drive``, so if
+``PypeIt-development-suite`` is only under ``Shared with me``, ``rclone`` reports
+``directory not found``.  To reach the shared folder, set ``rclone``'s
+``shared_with_me`` option, either in the remote path (requires ``rclone`` 1.55
+or later):
+
+.. code-block:: console
+
+    export PYPEIT_RAW_DATA_REMOTE="mydrive,shared_with_me:PypeIt-development-suite/RAW_DATA"
+
+or through its environment variable:
+
+.. code-block:: console
+
+    export PYPEIT_RAW_DATA_REMOTE="mydrive:PypeIt-development-suite/RAW_DATA"
+    export RCLONE_DRIVE_SHARED_WITH_ME=true
+
+``rclone`` 1.54 and later also follow a ``My Drive`` shortcut to the folder (see
+above), in which case neither option is needed.
+
 The Google Drive contains the ``RAW_DATA`` directory that must be accessible
 for testing PypeIt (see below).
 

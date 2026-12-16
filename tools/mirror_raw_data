@@ -285,7 +285,13 @@ def main(argv=None):
         :func:`run_local`).
     """
     args = parse_args(argv)
-    return run_mirror(args) if args.mode == 'mirror' else run_local(args)
+    match args.mode:
+        case 'mirror':
+            return run_mirror(args)
+        case 'local':
+            return run_local(args)
+        case _:
+            raise ValueError('Mode must be mirror or local.')
 
 
 if __name__ == '__main__':
