@@ -198,6 +198,17 @@ def test_local_commands(tmp_path):
     )
 
 
+def test_local_commands_modify_window(tmp_path):
+    whole = mirror.local_commands('mine:RAW_DATA', tmp_path)
+    some = mirror.local_commands('mine:RAW_DATA', tmp_path, raw_dirs=['a/x', 'b/y'])
+    for command in whole + some:
+        i = command.index('--modify-window') if '--modify-window' in command else -1
+        assert i > 0 and command[i+1] == '1s', (
+            'Every local command should allow a 1-second modification-time tolerance, so '
+            'that unchanged files on file systems with 1-second times are not updated'
+        )
+
+
 # --- tools/mirror_raw_data, with a stub rclone
 
 STUB = '''\

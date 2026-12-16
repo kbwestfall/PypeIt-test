@@ -419,9 +419,17 @@ def local_commands(remote, dest, raw_dirs=None, sync=False, config=None, dry_run
     -------
     list of list of str
         The commands, one per raw directory (or one for all of ``RAW_DATA``).
+
+    Notes
+    -----
+    Every command passes ``--modify-window 1s``.  Some local file systems (e.g.
+    HFS+) store modification times only to the second, while Google Drive keeps
+    milliseconds.  Without the tolerance, ``rclone`` finds every unchanged file
+    out of date and resets its modification time on every run.
     """
     action = 'sync' if sync else 'copy'
-    options = ['--exclude', f'/{MANIFEST_NAME}', '-v']
+    common = ['--modify-window', '1s', '-v']
+    options = ['--exclude', f'/{MANIFEST_NAME}'] + common
     dest = Path(dest)
     if raw_dirs is None:
         return [
@@ -432,7 +440,7 @@ def local_commands(remote, dest, raw_dirs=None, sync=False, config=None, dry_run
     return [
         rclone_command(
             action, join_remote(remote, raw), str(dest / raw), config=config, dry_run=dry_run,
-            options=['-v']
+            options=common
         )
         for raw in sorted(set(raw_dirs))
     ]
