@@ -395,6 +395,10 @@ def test_gen_kube_mirror(tmp_path):
     assert container['image'] == 'docker.io/library/python:3.12', (
         'The default container should be Python 3.12'
     )
+    resources = container['resources']
+    assert resources['limits'] == resources['requests'], (
+        'Nautilus allows limits of at most 1.2 times the requests; they should be equal'
+    )
     script = container['args'][0]
     assert ('git clone --branch develop --depth 1 https://github.com/pypeit/PypeIt-test.git'
             in script), 'The job should clone the develop branch of PypeIt-test'

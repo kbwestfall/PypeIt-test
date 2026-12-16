@@ -140,10 +140,11 @@ def job(args):
             {'name': 'S3_ENDPOINT', 'value': 'rook-ceph-rgw-nautiluss3.rook'}
         ],
         # rclone streams the files from Google Drive to S3, so the job needs little memory
-        # and almost no disk.
+        # and almost no disk.  Nautilus allows limits of at most 1.2 times the requests, so
+        # the limits equal the requests.
         'resources': {
             'requests': {'cpu': '1', 'memory': '2Gi', 'ephemeral-storage': '5Gi'},
-            'limits': {'cpu': '2', 'memory': '4Gi', 'ephemeral-storage': '10Gi'}
+            'limits': {'cpu': '1', 'memory': '2Gi', 'ephemeral-storage': '5Gi'}
         },
         'volumeMounts': [
             {'name': 'prp-s3-credentials', 'mountPath': '/root/.aws/credentials',
