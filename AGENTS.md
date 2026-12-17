@@ -104,7 +104,8 @@ listing must match the current output of `pypeit_test -h`.
     (and, until the cut-over, a `PypeItTest` subclass and registry entries).
   - `engine.py` — the new engine (`pypeit_test --engine new`): dataset selection, plan
     expansion, the per-dataset jobs and their `test_state.json`, the pytest stages
-    (read from JUnit XML), and reporting; also `pypeit_test plan`.
+    (read from JUnit XML), and reporting; also `pypeit_test plan` and
+    `pypeit_test report --from`.
   - `timings.py` — `timings.json` and `pypeit_test timings`.
   - `schedule.py` — the new engine's scheduler: starts each dataset's job in order on
     the workers, admits it within the disk budget, and runs the cloud stages around it,
@@ -113,6 +114,9 @@ listing must match the current output of `pypeit_test -h`.
     files, `<outputdir>/fetched.json`; CLEANUP deletes only what the ledger lists.
   - `transport.py` — where FETCH reads (`HttpMirror`, `LocalMirror`) and UPLOAD writes
     (`S3Destination`, `LocalDestination`); the harness tests use the local ones.
+  - `results.py` — the result records (`run.json`, each dataset's `result.json`, each
+    global pytest run's `<name>.result.json`) that `--resume` and
+    `pypeit_test report --from` read, and the choice of datasets a resumed run reruns.
   - `plugin.py` — the pytest plugin for the tests in the dataset directories, loaded
     by `tests/conftest.py`: the `dataset` fixture (a `DatasetContext`), the
     `--redux_out`, `--steps` and `--run_datasets` options, the `requires_steps` and

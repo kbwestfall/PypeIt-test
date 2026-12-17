@@ -6,6 +6,7 @@ FETCH, UPLOAD and CLEANUP (:mod:`pypeit_test.cloud`), and the scheduler
 They use a local directory, or an HTTP server on localhost, in place of the S3 mirror,
 and a stub ``aws`` in place of the real one, so they need no credentials or network.
 """
+import datetime
 import functools
 import hashlib
 import http.server
@@ -19,6 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 from pypeit_test import cloud
+from pypeit_test import results
 from pypeit_test import schedule
 from pypeit_test import transport
 
@@ -196,6 +198,33 @@ def test_s3_destination(tmp_path, monkeypatch, aws_stub):
         destination.upload(local, 'f.log')
 
 
+def test_s3_download_results(tmp_path, monkeypatch, aws_stub):
+    monkeypatch.delenv('ENDPOINT_URL', raising=False)
+    destination = transport.S3Destination('s3://pypeit/Reports/run/')
+    scratch = tmp_path / 'scratch'
+    assert destination.download_results(scratch) == scratch, (
+        'the records should be read from the scratch directory'
+    )
+    call = json.loads(aws_stub.read_text().splitlines()[0])
+    assert call[:5] == ['s3', 'cp', 's3://pypeit/Reports/run/', str(scratch), '--recursive'], (
+        'the whole prefix should be copied recursively into the scratch directory'
+    )
+    filters = call[5:11]
+    assert filters == [
+        '--exclude', '*', '--include', 'run.json', '--include', '*result.json'
+    ], 'only the result records should be downloaded'
+    monkeypatch.setenv('AWS_STUB_FAIL', '1')
+    with pytest.raises(transport.TransportError, match='access denied'):
+        destination.download_results(scratch)
+
+
+def test_local_download_results(tmp_path):
+    destination = transport.LocalDestination(tmp_path / 'up')
+    assert destination.download_results(tmp_path / 'scratch') == tmp_path / 'up', (
+        'a local destination should be read in place'
+    )
+
+
 # ---------------------------------------------------------------------------------------
 # FETCH, CLEANUP and UPLOAD
 
@@ -335,6 +364,63 @@ def test_upload_dataset(tmp_path):
     assert (tmp_path / 'up' / 'inst' / 'setup' / 'logs' / 'reduce.log').is_file(), (
         'the files should be uploaded under the dataset\'s name'
     )
+
+
+class KeyRecorder(transport.LocalDestination):
+    """
+    A local destination that records the keys in the order they are uploaded, and
+    fails for the keys in ``fail``.
+    """
+
+    def __init__(self, directory, fail=()):
+        super().__init__(directory)
+        self.keys = []
+        self.fail = fail
+
+    def upload(self, local, key):
+        if key in self.fail:
+            raise transport.TransportError(f'Could not upload {key}')
+        self.keys.append(key)
+        super().upload(local, key)
+
+
+def test_upload_dataset_record_last(tmp_path):
+    workdir = tmp_path / 'work'
+    _write(workdir / 'logs' / 'reduce.log', 'log')
+    _write(workdir / 'test_state.json', '{}')
+    _write(workdir / 'result.json', '{}')
+    destination = KeyRecorder(tmp_path / 'up')
+    uploaded, errors = cloud.upload_dataset(destination, workdir, 'inst/setup')
+    assert uploaded == 3 and errors == [], 'every file should be uploaded'
+    assert destination.keys[-1] == 'inst/setup/result.json', (
+        'result.json should be uploaded last'
+    )
+
+    destination = KeyRecorder(tmp_path / 'up2', fail=['inst/setup/test_state.json'])
+    uploaded, errors = cloud.upload_dataset(destination, workdir, 'inst/setup')
+    assert len(errors) == 1 and uploaded == 1, 'the failed upload should be reported'
+    assert not (tmp_path / 'up2' / 'inst' / 'setup' / 'result.json').exists(), (
+        'result.json should not be uploaded unless every other file was'
+    )
+
+
+def test_cleanup_leftovers(tmp_path):
+    raw_root = tmp_path / 'raw'
+    ledger = cloud.Ledger(tmp_path / 'fetched.json')
+    for raw in ['inst/old', 'inst/new']:
+        _write(raw_root / raw / 'a.fits', 'a')
+        ledger.add(raw, files=[f'{raw}/a.fits'], dirs=[raw])
+    _write(raw_root / 'inst' / 'mine' / 'a.fits', 'a')
+    deleted = cloud.cleanup_leftovers({'inst/new'}, raw_root, ledger)
+    assert deleted == {'inst/old': 1}, 'only the raw directory this run doesn\'t need is cleaned'
+    assert not (raw_root / 'inst' / 'old').exists(), 'its fetched files should be deleted'
+    assert (raw_root / 'inst' / 'new' / 'a.fits').is_file(), (
+        'a raw directory this run reads should be kept for its own CLEANUP'
+    )
+    assert (raw_root / 'inst' / 'mine' / 'a.fits').is_file(), (
+        'a file that was never fetched should never be deleted'
+    )
+    assert ledger.raw_dirs() == ['inst/new'], 'the cleaned directory leaves the ledger'
 
 
 def test_run_key(tmp_path):
@@ -554,3 +640,66 @@ def test_oversized_job_runs_alone(tmp_path):
     assert recorder.max_active == 2, (
         'it should run alone, and the two small jobs together once it is cleaned up'
     )
+
+
+# ---------------------------------------------------------------------------------------
+# Result records
+
+
+def test_read_records(tmp_path):
+    results.write_record(tmp_path / 'run.json', {'datasets': ['inst/a', 'inst/b']})
+    results.write_record(tmp_path / 'inst' / 'a' / 'result.json', {'name': 'inst/a'})
+    results.write_record(tmp_path / 'pypeit_tests.result.json', {'name': 'PypeIt tests'})
+    _write(tmp_path / 'inst' / 'b' / 'result.json', '{not json')
+    run, datasets, global_runs = results.read_records(tmp_path)
+    assert run == {'datasets': ['inst/a', 'inst/b']}, 'run.json should be read'
+    assert list(datasets) == ['inst/a'], (
+        'each readable result.json should be read, keyed by the dataset; an unreadable one '
+        'is ignored'
+    )
+    assert list(global_runs) == ['pypeit_tests'], 'a global run is keyed by its file name'
+    assert results.read_records(tmp_path / 'none') == (None, {}, {}), (
+        'a directory without records should give none'
+    )
+
+
+def test_datasets_to_rerun():
+    depends_on = {'a': [], 'b': ['a'], 'c': ['b', 'elsewhere'], 'd': []}
+    rerun = results.datasets_to_rerun(depends_on, finished={'a', 'b', 'd'})
+    assert rerun == {'a', 'b', 'c'}, (
+        'an unfinished dataset reruns, with the datasets it depends on, as far down the '
+        'chain as it goes'
+    )
+    assert results.datasets_to_rerun(depends_on, finished={'a', 'b', 'c', 'd'}) == set(), (
+        'nothing reruns once every dataset has finished'
+    )
+    assert results.datasets_to_rerun(depends_on, finished={'b', 'c', 'd'}) == {'a'}, (
+        'a dependency reruns alone if the datasets that depend on it have finished'
+    )
+
+
+def test_run_record_attempts():
+    first = datetime.datetime(2026, 12, 17, 10)
+    record = results.run_record(['pypeit_test', 'all'], ['reduce'], ['inst/a'], [], 2, first)
+    assert record['start'] == first.isoformat() and record['attempts'] == [first.isoformat()], (
+        'the first attempt starts the run'
+    )
+    second = datetime.datetime(2026, 12, 17, 12)
+    resumed = results.run_record(
+        ['pypeit_test', 'all'], ['reduce'], ['inst/a'], [], 2, second, previous=record
+    )
+    assert resumed['start'] == first.isoformat(), 'a resumed run keeps its start'
+    assert resumed['attempts'] == [first.isoformat(), second.isoformat()], (
+        'each attempt should be recorded'
+    )
+
+
+def test_record_differences():
+    previous = {'test_types': ['reduce'], 'datasets': ['inst/a', 'inst/b']}
+    assert results.record_differences(previous, ['reduce'], ['inst/b', 'inst/a']) == [], (
+        'the same test types and datasets, in any order, should not differ'
+    )
+    differences = results.record_differences(previous, ['reduce', 'vet'], ['inst/a', 'inst/c'])
+    assert len(differences) == 3, 'the test types and the added and dropped datasets differ'
+    assert 'datasets added: inst/c' in differences, 'the added dataset should be named'
+    assert 'datasets dropped: inst/b' in differences, 'the dropped dataset should be named'

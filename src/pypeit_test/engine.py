@@ -25,12 +25,18 @@ A run (:func:`run`) goes through these stages:
    its comparison with the authoritative copy, and the coverage report.  The exit
    status counts the failed steps and the failed pytest tests.
 
+The run writes its result records (``run.json`` and each dataset's ``result.json``; see
+:mod:`pypeit_test.results`) as it goes.  ``--resume`` uses them to skip the datasets that
+finished in an earlier attempt, and ``pypeit_test report --from`` to rebuild the report
+(:func:`report_command`).
+
 Every unit and vet test is in a dataset directory; the old engine runs neither.
 
 pytest results are read from JUnit XML files rather than from pytest's console
 output.  The engine logs through PypeIt's logger, to the console and to
 ``<outputdir>/pypeit_test.log``.
 """
+import argparse
 import dataclasses
 import datetime
 import functools
@@ -43,6 +49,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import traceback
 import xml.etree.ElementTree as ElementTree
@@ -53,6 +60,7 @@ from pypeit import log
 from . import cloud
 from . import config
 from . import paths
+from . import results
 from . import schedule
 from . import steps
 from . import timings
@@ -612,6 +620,27 @@ class PytestResult:
             data[key] = None if data[key] is None else data[key].isoformat()
         return data
 
+    @classmethod
+    def from_dict(cls, data):
+        """
+        Rebuild a result from :meth:`to_dict`'s output.
+
+        Parameters
+        ----------
+        data : dict
+            The dictionary.
+
+        Returns
+        -------
+        PytestResult
+            The result.
+        """
+        names = {f.name for f in dataclasses.fields(cls)}
+        values = {k: v for k, v in data.items() if k in names}
+        for key in ['start', 'end']:
+            values[key] = results.parse_time(values.get(key))
+        return cls(**values)
+
 
 def read_junit(path):
     """
@@ -737,10 +766,14 @@ class DatasetResult:
     """
     The outcome of one dataset's job.
 
+    A result is built either from the plan of a job in this run, which sets the
+    dataset's description (``name`` to ``workdir``), or from the record of an earlier
+    attempt (:meth:`from_dict`), which has no plan.
+
     Parameters
     ----------
-    plan : TestPlan
-        The plan.
+    plan : TestPlan, optional
+        The plan, for a job in this run.
     steps : list of pypeit_test.steps.StepResult
         The results of the planned steps, in order.
     unit, vet : PytestResult, optional
@@ -752,14 +785,90 @@ class DatasetResult:
         because the dataset has never run in the output directory.
     disk : int, optional
         The size of the dataset's output directory afterward, in KiB.
+    name : str, optional
+        The dataset's name.
+    development_test : bool, optional
+        The dataset is in the development tests.
+    complete : bool, optional
+        The plan ran every step the dataset has.
+    raw_dir, workdir : str, optional
+        The dataset's raw data and output directory.
+    earlier : bool, optional
+        The result is from an earlier attempt of a resumed run.
     """
-    plan: TestPlan
+    plan: TestPlan | None = None
     steps: list = dataclasses.field(default_factory=list)
     unit: PytestResult | None = None
     vet: PytestResult | None = None
     errors: list = dataclasses.field(default_factory=list)
     notes: list = dataclasses.field(default_factory=list)
     disk: int | None = None
+    name: str = ''
+    development_test: bool = True
+    complete: bool = False
+    raw_dir: str = ''
+    workdir: str = ''
+    earlier: bool = False
+
+    def __post_init__(self):
+        if self.plan is not None:
+            self.name = self.plan.dataset.name
+            self.development_test = self.plan.dataset.development_test
+            self.complete = self.plan.complete
+            self.raw_dir = str(self.plan.context.raw_dir)
+            self.workdir = str(self.plan.context.workdir)
+
+    @property
+    def label(self):
+        """
+        The dataset's name, as in the report: followed by ``(not in development
+        tests)`` if it isn't, and ``(from an earlier attempt)`` if the result is.
+        """
+        label = self.name if self.development_test else f'{self.name} (not in development tests)'
+        return f'{label} (from an earlier attempt)' if self.earlier else label
+
+    def to_dict(self):
+        """
+        Return the result as a JSON-serializable dictionary, the dataset's
+        ``result.json`` (see :mod:`pypeit_test.results`).
+        """
+        return {
+            'name': self.name, 'development_test': self.development_test,
+            'complete': self.complete, 'raw_dir': self.raw_dir, 'workdir': self.workdir,
+            'steps': [r.to_dict() for r in self.steps],
+            'unit': None if self.unit is None else self.unit.to_dict(),
+            'vet': None if self.vet is None else self.vet.to_dict(),
+            'errors': list(self.errors), 'notes': list(self.notes), 'disk': self.disk,
+            'pypeit_version': pypeit.__version__
+        }
+
+    @classmethod
+    def from_dict(cls, data, earlier=False):
+        """
+        Rebuild a result from :meth:`to_dict`'s output.
+
+        Parameters
+        ----------
+        data : dict
+            The dictionary.
+        earlier : bool, optional
+            The result is from an earlier attempt of the run.
+
+        Returns
+        -------
+        DatasetResult
+            The result.
+        """
+        return cls(
+            steps=[steps.StepResult.from_dict(r) for r in data.get('steps', [])],
+            unit=None if data.get('unit') is None else PytestResult.from_dict(data['unit']),
+            vet=None if data.get('vet') is None else PytestResult.from_dict(data['vet']),
+            errors=list(data.get('errors', [])), notes=list(data.get('notes', [])),
+            disk=data.get('disk'), name=data['name'],
+            development_test=data.get('development_test', True),
+            complete=data.get('complete', False), raw_dir=data.get('raw_dir', ''),
+            workdir=data.get('workdir', ''), earlier=earlier
+        )
 
     def num_failed(self):
         """
@@ -782,7 +891,7 @@ class DatasetResult:
         disk use can be recorded in ``timings.json``.
         """
         return (
-            self.plan.dataset.development_test and self.plan.complete
+            self.development_test and self.complete
             and len(self.errors) == 0
             and all(r.status == 'passed' for r in self.steps) and self.disk is not None
         )
@@ -1131,13 +1240,13 @@ def write_csv(path, results):
             mem = '' if r.max_mem is None else r.max_mem
             mem_mib = '' if r.max_mem is None else r.max_mem / 2**20
             lines.append(
-                f'{result.plan.dataset.name},{r.description},{r.start},{r.end},'
+                f'{result.name},{r.description},{r.start},{r.end},'
                 f'{r.duration.total_seconds()},{mem},{r.duration},{mem_mib}'
             )
     lines += ['', 'Setup,Space Usage (KiB),Space Usage (GiB)']
     for result in results:
         if result.disk is not None:
-            lines.append(f'{result.plan.dataset.name},{result.disk},{result.disk / 2**20}')
+            lines.append(f'{result.name},{result.disk},{result.disk / 2**20}')
     Path(path).write_text('\n'.join(lines) + '\n')
 
 
@@ -1157,18 +1266,17 @@ def report_lines(run, detailed=True):
     list of str
         The lines.
     """
-    lines = ['Datasets:'] + [f'    {r.plan.name}' for r in run.datasets] + ['']
+    lines = ['Datasets:'] + [f'    {r.label}' for r in run.datasets] + ['']
     if run.threads > 1:
         lines += [f'Ran the datasets in {run.threads} parallel jobs', '']
     for result in run.datasets:
         failed = result.num_failed() > 0
         if not detailed and not failed:
             continue
-        plan = result.plan
         lines += [
-            '-' * 60, f'Dataset: {plan.name}', '-' * 60,
-            f'      Raw data: {plan.context.raw_dir}',
-            f'        Output: {plan.context.workdir}',
+            '-' * 60, f'Dataset: {result.label}', '-' * 60,
+            f'      Raw data: {result.raw_dir}',
+            f'        Output: {result.workdir}',
         ]
         if result.disk is not None:
             lines.append(f'    Space used: {result.disk} KiB')
@@ -1220,6 +1328,11 @@ class RunResult:
         The comparison of the updated timings with the authoritative copy.
     coverage_file : pathlib.Path, optional
         The coverage report.
+    attempts : list of datetime.datetime, optional
+        When each attempt of a resumed run started, the first included.
+    unfinished : list of str, optional
+        The datasets and global pytest runs planned that have no result, in a report
+        rebuilt from a run's records (``pypeit_test report --from``).
     """
     datasets: list
     pytest: list
@@ -1228,14 +1341,17 @@ class RunResult:
     end: datetime.datetime | None = None
     timings_lines: list = dataclasses.field(default_factory=list)
     coverage_file: Path | None = None
+    attempts: list = dataclasses.field(default_factory=list)
+    unfinished: list = dataclasses.field(default_factory=list)
 
     def num_failed(self):
         """
-        The number of failures: failed steps, failed pytest tests, and stopped jobs.
+        The number of failures: failed steps, failed pytest tests, stopped jobs, and
+        datasets or global pytest runs that didn't finish.
         """
         return (
             sum(r.num_failed() for r in self.datasets)
-            + sum(r.num_failed for r in self.pytest)
+            + sum(r.num_failed for r in self.pytest) + len(self.unfinished)
         )
 
     def dataset_pytest_totals(self, stage):
@@ -1297,15 +1413,20 @@ class RunResult:
                 f'{counts["skipped"]} skipped, {counts["reused"]} reused'
             )
         failed = [
-            f'    {result.plan.name} {r.description}'
+            f'    {result.label} {r.description}'
             for result in self.datasets for r in result.steps if r.status == 'failed'
         ]
         if len(failed) > 0:
             lines += ['Failed steps:'] + failed
-        stopped = [f'    {r.plan.name}: {e}' for r in self.datasets for e in r.errors]
+        stopped = [f'    {r.label}: {e}' for r in self.datasets for e in r.errors]
         if len(stopped) > 0:
             lines += ['Datasets not run:'] + stopped
-        vet_not_run = [r.plan.name for r in self.datasets if len(r.notes) > 0]
+        if len(self.unfinished) > 0:
+            lines += ['Not finished:'] + [f'    {name}' for name in self.unfinished]
+        earlier = [r for r in self.datasets if r.earlier]
+        if len(earlier) > 0:
+            lines.append(f'Results from an earlier attempt: {len(earlier)} dataset(s)')
+        vet_not_run = [r.label for r in self.datasets if len(r.notes) > 0]
         if len(vet_not_run) > 0:
             lines.append(
                 f'Vet tests not run for {len(vet_not_run)} dataset(s) that have not run in '
@@ -1316,8 +1437,9 @@ class RunResult:
         lines += [''] + self.timings_lines
         if self.coverage_file is not None:
             lines += ['', 'Coverage:'] + _tail(self.coverage_file, 1)
+        lines += ['', f'Started:  {self.start.isoformat()}']
+        lines += [f'Resumed:  {t.isoformat()}' for t in self.attempts[1:]]
         lines += [
-            '', f'Started:  {self.start.isoformat()}',
             f'Finished: {self.end.isoformat()}',
             f'Total time: {_format_duration(self.end - self.start)}'
         ]
@@ -1486,6 +1608,117 @@ def plan_command(pargs):
     return 0
 
 
+def report_parser(options=None):
+    """
+    Parse the command line of ``pypeit_test report``.
+
+    Parameters
+    ----------
+    options : list of str, optional
+        The arguments; ``sys.argv`` by default.
+
+    Returns
+    -------
+    argparse.Namespace
+        The parsed arguments.
+    """
+    parser = argparse.ArgumentParser(
+        prog='pypeit_test report',
+        description='Rebuild the report of a new-engine run from its result records: '
+                    'run.json and each dataset\'s result.json, as uploaded with --upload '
+                    'or left in the output directory.  Works on a run that didn\'t finish, '
+                    'listing what has no result.'
+    )
+    parser.add_argument(
+        '--from', dest='location', required=True,
+        help='Where the records are: the --upload prefix (s3://..., read with aws) or '
+             'directory, or a run\'s output directory.'
+    )
+    parser.add_argument(
+        '-r', '--report', default=None,
+        help='Write the detailed report to this file; by default only the summary and the '
+             'failures are printed.'
+    )
+    parser.add_argument('--csv', default=None, help='Write the performance CSV to this file.')
+    parser.add_argument(
+        '--timings', default=None,
+        help='Write the updated timings, with the datasets the run measured, to this file.'
+    )
+    return parser.parse_args(options)
+
+
+def report_command(options=None):
+    """
+    Run ``pypeit_test report``: rebuild a run's report from its result records.
+
+    Parameters
+    ----------
+    options : list of str, optional
+        The arguments; ``sys.argv`` by default.
+
+    Returns
+    -------
+    int
+        The number of failures, including the datasets and global pytest runs planned
+        that have no result, capped at 255; 1 if the records can't be read.
+    """
+    args = report_parser(options)
+    try:
+        run_info, finished, global_finished = read_destination_records(
+            transport.destination_from(args.location)
+        )
+    except transport.TransportError as e:
+        print(f'ERROR: {e}', file=sys.stderr)
+        return 1
+    if run_info is None and len(finished) == 0 and len(global_finished) == 0:
+        print(f'ERROR: No result records found in {args.location}', file=sys.stderr)
+        return 1
+    run_info = {} if run_info is None else run_info
+    planned = run_info.get('datasets', sorted(finished))
+    global_planned = run_info.get('global_pytest', sorted(global_finished))
+    ignored = sorted(set(finished) - set(planned))
+    if len(ignored) > 0:
+        print(f'Ignoring the results of datasets not in the run: {", ".join(ignored)}')
+    datasets = sorted(
+        [DatasetResult.from_dict(finished[name]) for name in planned if name in finished],
+        key=lambda r: r.name
+    )
+    pytest_results = [
+        PytestResult.from_dict(global_finished[name]) for name in global_planned
+        if name in global_finished
+    ]
+    # Every recorded time: each dataset's steps and pytest runs, and the global runs
+    timed = [step for r in datasets for step in r.steps] + [
+        run for r in datasets for run in [r.unit, r.vet] if run is not None
+    ] + pytest_results
+    times = [t for item in timed for t in [item.start, item.end] if t is not None]
+    start = results.parse_time(run_info.get('start'))
+    if start is None:
+        start = min(times) if len(times) > 0 else datetime.datetime.now()
+    run_result = RunResult(
+        datasets=datasets, pytest=pytest_results, threads=run_info.get('threads', 1),
+        start=start, end=max(times + [start]),
+        attempts=[results.parse_time(t) for t in run_info.get('attempts', [])],
+        unfinished=(
+            [name for name in planned if name not in finished]
+            + [f'pytest {name}' for name in global_planned if name not in global_finished]
+        )
+    )
+    registered, _ = config.load_datasets()
+    run_result.timings_lines = timings_summary(
+        datasets, timings.load(timings.authoritative_file()),
+        [d.name for d in registered if d.development_test], run_result.threads, start,
+        updated_file=None if args.timings is None else Path(args.timings)
+    )
+    if args.report is not None:
+        Path(args.report).write_text('\n'.join(report_lines(run_result, detailed=True)) + '\n')
+        print(f'Wrote the report to {args.report}')
+    if args.csv is not None:
+        write_csv(args.csv, datasets)
+    print('\n'.join(report_lines(run_result, detailed=False)))
+    return min(run_result.num_failed(), 255)
+
+
 def order_for_dependencies(plans):
     """
     Order plans so that each comes after the plans of the datasets it depends on.
@@ -1521,21 +1754,46 @@ def order_for_dependencies(plans):
     return ordered
 
 
+def write_dataset_record(result):
+    """
+    Write a dataset's result to ``<workdir>/result.json`` (see
+    :mod:`pypeit_test.results`).
+
+    A job that wrote nothing and wasn't stopped by an error, i.e. the vet stage of a
+    dataset that has never run in the output directory, leaves no record, so that
+    nothing is written for it.
+
+    Parameters
+    ----------
+    result : DatasetResult
+        The result of a job in this run.
+    """
+    workdir = Path(result.workdir)
+    if workdir.is_dir() or len(result.errors) > 0:
+        results.write_record(workdir / 'result.json', result.to_dict())
+
+
 def _run_job(reporter, reuse, show_warnings, selected, plan, dependencies):
     """
-    Run one dataset's job, recording an unexpected exception as a job error.
+    Run one dataset's job, recording an unexpected exception as a job error, and write
+    its ``result.json``.
 
     The first four arguments are bound with :func:`functools.partial`; the scheduler
     supplies ``plan`` and ``dependencies`` (see :class:`pypeit_test.schedule.Scheduler`).
+    A ``result.json`` left by an earlier run is deleted first, so that one in the output
+    directory always describes a finished job.
     """
+    (plan.context.workdir / 'result.json').unlink(missing_ok=True)
     try:
-        return run_dataset(
+        result = run_dataset(
             plan, reporter, reuse=reuse, show_warnings=show_warnings,
             dependencies=dependencies, selected=selected
         )
     except Exception:
         log.error(f'{plan.name}: exception in the job:\n{traceback.format_exc()}')
-        return DatasetResult(plan=plan, errors=[f'Exception: {traceback.format_exc()}'])
+        result = DatasetResult(plan=plan, errors=[f'Exception: {traceback.format_exc()}'])
+    write_dataset_record(result)
+    return result
 
 
 def _stop_job(reporter, plan, errors):
@@ -1552,6 +1810,7 @@ def _stop_job(reporter, plan, errors):
         result.steps.append(step_result)
         reporter.step_done(plan, step_result)
     log.error(f'{plan.name}: the job could not start:\n    ' + '\n    '.join(errors))
+    write_dataset_record(result)
     return result
 
 
@@ -1686,6 +1945,135 @@ def upload_run_files(destination, files, outputdir):
     return errors
 
 
+def read_destination_records(destination):
+    """
+    Read the result records at an upload destination (see
+    :mod:`pypeit_test.results`).
+
+    Parameters
+    ----------
+    destination : pypeit_test.transport.Destination
+        The destination.
+
+    Returns
+    -------
+    tuple
+        As returned by :func:`pypeit_test.results.read_records`.
+
+    Raises
+    ------
+    pypeit_test.transport.TransportError
+        Raised if the records can't be read.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        return results.read_records(destination.download_results(Path(tmp)))
+
+
+def resume_plans(plans, previous_run, finished, types):
+    """
+    Choose the plans a resumed run reruns, and rebuild the results of the others.
+
+    A dataset with a result from an earlier attempt isn't rerun, unless a dataset that
+    depends on it is (see :func:`pypeit_test.results.datasets_to_rerun`).
+
+    Parameters
+    ----------
+    plans : list of TestPlan
+        The plans of this attempt, in the order they run.
+    previous_run : dict or None
+        The earlier attempt's ``run.json``.
+    finished : dict
+        The earlier attempt's dataset results, keyed by name.
+    types : list of str
+        The test types.
+
+    Returns
+    -------
+    plans : list of TestPlan
+        The plans to run, in their order.
+    earlier : list of DatasetResult
+        The results of the datasets not rerun.
+    """
+    names = [plan.dataset.name for plan in plans]
+    if previous_run is None and len(finished) == 0:
+        log.info('--resume: no earlier attempt found; running every dataset')
+        return plans, []
+    if previous_run is not None:
+        differences = results.record_differences(previous_run, types, names)
+        if len(differences) > 0:
+            log.warning(
+                'This attempt differs from the earlier one being resumed:\n    '
+                + '\n    '.join(differences)
+            )
+    rerun = results.datasets_to_rerun(
+        {plan.dataset.name: plan.dataset.depends_on for plan in plans}, set(finished)
+    )
+    earlier = [
+        DatasetResult.from_dict(finished[name], earlier=True)
+        for name in names if name not in rerun
+    ]
+    again = [name for name in names if name in rerun and name in finished]
+    log.info(
+        f'--resume: {len(earlier)} dataset(s) finished in an earlier attempt and are not '
+        f'rerun; {len(rerun)} dataset(s) run'
+    )
+    if len(again) > 0:
+        log.info(
+            'Rerun although finished, because a dataset that depends on them reruns: '
+            + ', '.join(again)
+        )
+    return [plan for plan in plans if plan.dataset.name in rerun], earlier
+
+
+def timings_summary(datasets, reference, development, threads, start, updated_file=None):
+    """
+    Measure the timings of the datasets that ran in full, and compare the updated
+    timings with the authoritative ones.
+
+    Parameters
+    ----------
+    datasets : list of DatasetResult
+        The results.
+    reference : dict
+        The authoritative timings (see :func:`pypeit_test.timings.load`).
+    development : list of str
+        The names of the datasets in the development tests.
+    threads : int
+        The number of parallel jobs, for the simulated wall time.
+    start : datetime.datetime
+        When the run started.
+    updated_file : pathlib.Path, optional
+        Where to write the updated timings; None not to write them.
+
+    Returns
+    -------
+    list of str
+        The comparison, for the report.
+    """
+    measured = {
+        r.name: {'duration': round(r.duration(), 1), 'disk': r.disk}
+        for r in datasets if r.fully_measured()
+    }
+    updated = timings.update(reference, measured, development)
+    if updated_file is None:
+        first = f'Timings: measured {len(measured)} dataset(s); the updated copy was not written'
+        last = []
+    else:
+        timings.write(
+            updated_file, updated,
+            f'Written by pypeit_test on {start.date().isoformat()} with PypeIt '
+            f'{pypeit.__version__}: the authoritative timings, with the {len(measured)} '
+            'dataset(s) this run measured in place.'
+        )
+        first = f'Timings: measured {len(measured)} dataset(s); updated copy in {updated_file}'
+        last = [f'Per-dataset changes: pypeit_test timings {updated_file} --details']
+    return (
+        [first]
+        + timings.format_order_comparison(timings.compare_order(reference, updated, jobs=threads))
+        + last
+    )
+
+
 def run(pargs):
     """
     Run the new engine on the parsed command line of ``pypeit_test``.
@@ -1739,66 +2127,98 @@ def run(pargs):
         for path in outputdir.rglob('.coverage*'):
             path.unlink(missing_ok=True)
 
+    global_runs = global_pytest(
+        types, outputdir, coverage=coverage, show_warnings=pargs.show_warnings
+    )
+    global_names = [Path(kwargs['junit']).stem for kwargs in global_runs]
+    uploading = stages is not None and stages.destination is not None
+    previous_run = None
+    earlier_global = {}
+    earlier = []
+    if pargs.resume:
+        try:
+            previous_run, finished, earlier_global = read_destination_records(
+                stages.destination
+            )
+        except transport.TransportError as e:
+            log.error(str(e))
+            return 1
+        all_names = [plan.dataset.name for plan in plans]
+        plans, earlier = resume_plans(plans, previous_run, finished, types)
+    else:
+        all_names = [plan.dataset.name for plan in plans]
+
+    record = results.run_record(
+        sys.argv, types, all_names, global_names, pargs.threads, start, previous=previous_run
+    )
+    results.write_record(outputdir / 'run.json', record)
+    upload_errors = []
+    if uploading:
+        upload_errors = upload_run_files(stages.destination, [outputdir / 'run.json'], outputdir)
+        if len(upload_errors) > 0:
+            log.error('UPLOAD of run.json failed:\n    ' + '\n    '.join(upload_errors))
+            return 1
+
+    by_name = {dataset.name: dataset for dataset in registered}
+    raw_dirs = (
+        None if stages is None
+        else {plan.dataset.name: raw_dirs_read(plan, by_name) for plan in plans}
+    )
+    if stages is not None and stages.cleanup:
+        needed = {raw for raws in raw_dirs.values() for raw in raws}
+        for raw, n in cloud.cleanup_leftovers(needed, stages.raw_root, stages.ledger).items():
+            log.info(f'CLEANUP {raw}: deleted {n} file(s) fetched by an earlier run')
+
     log.info(f'Test types: {", ".join(types)}')
     log.info(f'Running {len(plans)} dataset(s) in {pargs.threads} parallel job(s), slowest '
              'first:\n    ' + '\n    '.join(plan.name for plan in plans))
     reporter = Reporter(sum(len(plan.steps) for plan in plans))
-    global_runs = global_pytest(
-        types, outputdir, coverage=coverage, show_warnings=pargs.show_warnings
+    run_result = RunResult(
+        datasets=[], pytest=[], threads=pargs.threads,
+        start=results.parse_time(record['start']),
+        attempts=[results.parse_time(t) for t in record['attempts']]
     )
-    run_result = RunResult(datasets=[], pytest=[], threads=pargs.threads, start=start)
-    for kwargs in global_runs:
+    for kwargs, name in zip(global_runs, global_names):
+        if name in earlier_global:
+            log.info(f'--resume: pytest {kwargs["name"]} finished in an earlier attempt')
+            run_result.pytest.append(PytestResult.from_dict(earlier_global[name]))
+            continue
         log.info(f'Running pytest on {kwargs["test_path"]}')
         run_result.pytest.append(run_pytest(**kwargs))
         reporter.pytest_done(run_result.pytest[-1])
+        record_file = outputdir / f'{name}.result.json'
+        results.write_record(record_file, run_result.pytest[-1].to_dict())
+        if uploading:
+            errors = upload_run_files(stages.destination, [record_file], outputdir)
+            if len(errors) > 0:
+                log.error(f'UPLOAD of {record_file.name} failed:\n    ' + '\n    '.join(errors))
+            upload_errors += errors
 
-    by_name = {dataset.name: dataset for dataset in registered}
     budget = None if pargs.disk_budget is None else int(pargs.disk_budget * 2**30)
     scheduler = schedule.Scheduler(
         plans, functools.partial(_run_job, reporter, pargs.reuse, pargs.show_warnings, selected),
-        functools.partial(_stop_job, reporter), threads=pargs.threads,
-        raw_dirs=(
-            None if stages is None
-            else {plan.dataset.name: raw_dirs_read(plan, by_name) for plan in plans}
-        ),
+        functools.partial(_stop_job, reporter), threads=pargs.threads, raw_dirs=raw_dirs,
         products=(
             None if budget is None
             else product_footprints([plan.dataset.name for plan in plans], reference)
         ),
         budget=budget, stages=stages
     )
-    results = scheduler.run()
-    run_result.datasets = sorted(results, key=lambda r: r.plan.dataset.name)
+    job_results = scheduler.run()
+    run_result.datasets = sorted(job_results + earlier, key=lambda r: r.name)
 
     if coverage:
         combine_coverage(outputdir, Path(pargs.coverage).absolute())
         run_result.coverage_file = Path(pargs.coverage).absolute()
 
-    measured = {
-        r.plan.dataset.name: {'duration': round(r.duration(), 1), 'disk': r.disk}
-        for r in run_result.datasets if r.fully_measured()
-    }
-    updated = timings.update(
-        reference, measured, [d.name for d in registered if d.development_test]
-    )
     updated_file = outputdir / 'timings.json'
-    timings.write(
-        updated_file, updated,
-        f'Written by pypeit_test on {start.date().isoformat()} with PypeIt '
-        f'{pypeit.__version__}: the authoritative timings, with the {len(measured)} '
-        'dataset(s) this run measured in place.'
-    )
-    run_result.timings_lines = (
-        [f'Timings: measured {len(measured)} dataset(s); updated copy in {updated_file}']
-        + timings.format_order_comparison(
-            timings.compare_order(reference, updated, jobs=pargs.threads)
-        )
-        + [f'Per-dataset changes: pypeit_test timings {updated_file} --details']
+    run_result.timings_lines = timings_summary(
+        run_result.datasets, reference, [d.name for d in registered if d.development_test],
+        pargs.threads, start, updated_file=updated_file
     )
     run_result.end = datetime.datetime.now()
 
     report = pargs.report
-    uploading = stages is not None and stages.destination is not None
     if report is None and (pargs.quiet or uploading):
         report = outputdir / 'pypeit_test_results.txt'
     if report is not None:
@@ -1812,7 +2232,7 @@ def run(pargs):
     else:
         log.info('\n'.join(summary))
     log.close_file()
-    num_failed = run_result.num_failed()
+    num_failed = run_result.num_failed() + len(upload_errors)
     if uploading:
         files = [report, updated_file, log_file] + (
             [] if pargs.csv is None else [pargs.csv]

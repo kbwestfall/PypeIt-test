@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from pypeit_test import cloud
 from pypeit_test import config
 from pypeit_test import engine
 from pypeit_test import runner
@@ -807,6 +808,8 @@ def test_dataset_outside_development_tests(suite, monkeypatch):
     (['reduce', '--upload', 'up'], '--upload requires --engine new'),
     (['reduce', '--engine', 'new', '--cloud'], '--cloud requires --upload'),
     (['reduce', '--engine', 'new', '--disk-budget', '0'], '--disk-budget must be positive'),
+    (['reduce', '--resume'], '--resume requires --engine new'),
+    (['reduce', '--engine', 'new', '--resume'], '--resume requires --upload'),
 ])
 def test_engine_options(suite, monkeypatch, capsys, args, message):
     assert _run(monkeypatch, *args) == 1, 'the wrong options for the engine should fail'
@@ -1064,6 +1067,15 @@ def test_cloud_run(suite, monkeypatch):
         assert not (suite['out'] / name).exists(), f'{name}: its output directory is cleaned up'
     for name in ['pypeit_test_results.txt', 'timings.json', 'pypeit_test.log']:
         assert (up / name).is_file(), f'the run\'s {name} should be uploaded'
+    run_info = json.loads((up / 'run.json').read_text())
+    assert sorted(run_info['datasets']) == ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1'], (
+        'the uploaded run.json should list the datasets planned'
+    )
+    for name in ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1']:
+        record = json.loads((up / name / 'result.json').read_text())
+        assert record['name'] == name and record['errors'] == [], (
+            f'{name}: its result.json should be uploaded'
+        )
     raw = suite['root'] / 'RAW_DATA'
     assert not any(p.is_file() for p in raw.rglob('*')), 'the fetched raw data is cleaned up'
     assert json.loads((suite['out'] / 'fetched.json').read_text()) == {}, (
@@ -1108,3 +1120,181 @@ def test_fetch_without_a_manifest(suite, monkeypatch):
     )
     assert status == 1, 'a run whose mirror has no manifest should not start'
     assert _recorded(suite) == [], 'nothing should run'
+
+
+# ---------------------------------------------------------------------------------------
+# Result records, --resume and report --from
+
+
+def _cloud_run(suite, monkeypatch, *extra, types=('reduce',)):
+    """
+    Run the three development datasets as a cloud job, uploading to ``<out>/../up``;
+    return the exit status and the upload directory.
+    """
+    up = suite['out'].parent / 'up'
+    status = _run(
+        monkeypatch, *types, '--engine', 'new', '-o', suite['out'], '-i', 'inst_a', 'inst_b',
+        '--cloud', '--mirror', suite['mirror'], '--upload', up, *extra
+    )
+    return status, up
+
+
+@pytest.fixture
+def cloud_suite(suite):
+    """
+    The synthetic suite, with its raw data moved into a mirror.
+    """
+    suite['mirror'] = _mirror_raw_data(suite)
+    shutil.rmtree(suite['root'] / 'RAW_DATA')
+    return suite
+
+
+def test_dataset_result_round_trip(suite, monkeypatch):
+    assert _run(monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-s',
+                'inst_a/setup1') == 0, 'the reduction should pass'
+    record = json.loads((suite['out'] / 'inst_a' / 'setup1' / 'result.json').read_text())
+    rebuilt = engine.DatasetResult.from_dict(record)
+    assert rebuilt.to_dict() == record, 'a result should survive its record unchanged'
+    assert [r.status for r in rebuilt.steps] == ['passed'] * len(rebuilt.steps), (
+        'the rebuilt steps should keep their statuses'
+    )
+    assert rebuilt.unit is None or rebuilt.unit.start is not None, (
+        'the pytest times should be rebuilt as datetimes'
+    )
+    assert engine.DatasetResult.from_dict(record, earlier=True).label == (
+        'inst_a/setup1 (from an earlier attempt)'
+    ), 'a result from an earlier attempt should say so'
+
+
+def test_resume(cloud_suite, monkeypatch):
+    suite = cloud_suite
+    status, up = _cloud_run(suite, monkeypatch)
+    assert status == 0, 'the first attempt should pass'
+    # As if the pod were lost before the last dataset's upload finished
+    (up / 'inst_a' / 'setup2' / 'result.json').unlink()
+    kept = (up / 'inst_b' / 'setup1' / 'result.json').read_text()
+    suite['record'].unlink()
+
+    status, up = _cloud_run(suite, monkeypatch, '--resume')
+    assert status == 0, 'the resumed run should pass'
+    commands = [' '.join(c) for c in _recorded(suite)]
+    assert len(commands) > 0, 'the unfinished dataset should run'
+    assert all('setup1' not in c for c in commands), (
+        'the datasets that finished in the first attempt should not run again'
+    )
+    assert (up / 'inst_a' / 'setup2' / 'result.json').is_file(), (
+        'the rerun dataset\'s result should be uploaded'
+    )
+    assert (up / 'inst_b' / 'setup1' / 'result.json').read_text() == kept, (
+        'a finished dataset\'s result should be left as it is'
+    )
+    report = (up / 'pypeit_test_results.txt').read_text()
+    assert 'inst_a/setup1 (from an earlier attempt)' in report, (
+        'the report should include the earlier results, marked as such'
+    )
+    assert 'Results from an earlier attempt: 2 dataset(s)' in report, (
+        'the summary should count the earlier results'
+    )
+    assert 'Resumed:' in report, 'the report should give the start of the resumed attempt'
+    assert len(json.loads((up / 'run.json').read_text())['attempts']) == 2, (
+        'run.json should record both attempts'
+    )
+
+    suite['record'].unlink()
+    status, up = _cloud_run(suite, monkeypatch, '--resume')
+    assert status == 0 and _recorded(suite) == [], (
+        'resuming a finished run should run nothing and pass'
+    )
+
+
+def test_resume_without_an_earlier_attempt(cloud_suite, monkeypatch):
+    status, up = _cloud_run(cloud_suite, monkeypatch, '--resume')
+    assert status == 0, 'the run should pass'
+    for name in ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1']:
+        assert (up / name / 'result.json').is_file(), f'{name}: every dataset should run'
+
+
+def test_resume_counts_earlier_failures(cloud_suite, monkeypatch):
+    suite = cloud_suite
+    # Only inst_a/setup1 runs a step by step
+    monkeypatch.setenv('FAKE_FAIL', 'pypeit_reduce_by_step')
+    status, up = _cloud_run(suite, monkeypatch)
+    assert status > 0, 'the first attempt should fail'
+    monkeypatch.delenv('FAKE_FAIL')
+    (up / 'inst_b' / 'setup1' / 'result.json').unlink()
+    status, up = _cloud_run(suite, monkeypatch, '--resume')
+    assert status > 0, 'a failure in an earlier attempt should still count'
+    report = (up / 'pypeit_test_results.txt').read_text()
+    assert 'FAILED  reduce step-by-step' in report, 'the report should show the earlier failure'
+
+
+def test_report_from(cloud_suite, monkeypatch, capsys):
+    suite = cloud_suite
+    datasets = suite['root'] / 'tests' / 'datasets'
+    for name in ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1']:
+        _write(datasets / name / 'vet' / 'conftest.py', VET_CONFTEST)
+        _write(datasets / name / 'vet' / 'test_products.py', 'def test_ok():\n    assert True\n')
+    status, up = _cloud_run(suite, monkeypatch, types=('reduce', 'vet'))
+    assert status == 0, 'the run should pass'
+    capsys.readouterr()
+    report = suite['out'].parent / 'rebuilt.txt'
+    csv = suite['out'].parent / 'rebuilt.csv'
+    updated = suite['out'].parent / 'timings.json'
+    args = ['report', '--from', up, '-r', report, '--csv', csv, '--timings', updated]
+    assert _run(monkeypatch, *args) == 0, 'the report of a passed run should pass'
+    text = report.read_text()
+    for name in ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1']:
+        assert f'Dataset: {name}' in text, f'{name}: the rebuilt report should describe it'
+    assert 'Failures: 0' in text, 'the rebuilt report should count no failures'
+    finished = text.split('Finished: ')[1].split()[0]
+    last = max(
+        json.loads((up / name / 'result.json').read_text())['vet']['end']
+        for name in ['inst_a/setup1', 'inst_a/setup2', 'inst_b/setup1']
+    )
+    assert finished == last, 'the run should end with its last recorded time, a vet run here'
+    assert csv.read_text().startswith('Setup,Test Type'), 'the CSV should be written'
+    assert updated.is_file(), 'the updated timings should be written when asked for'
+
+    # As if the pod were lost while inst_a/setup2 ran
+    (up / 'inst_a' / 'setup2' / 'result.json').unlink()
+    assert _run(monkeypatch, 'report', '--from', up) == 1, (
+        'an unfinished dataset should count as a failure'
+    )
+    out = capsys.readouterr().out
+    assert 'Not finished:\n    inst_a/setup2' in out, 'the unfinished dataset should be listed'
+
+
+def test_report_from_the_output_directory(suite, monkeypatch, capsys):
+    assert _run(monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-s',
+                'inst_b/setup1') == 0, 'the reduction should pass'
+    capsys.readouterr()
+    assert _run(monkeypatch, 'report', '--from', suite['out']) == 0, (
+        'a local run\'s report should be rebuilt from its output directory'
+    )
+    assert 'Steps: 1 planned, 1 passed' in capsys.readouterr().out, (
+        'the rebuilt summary should count the run\'s steps'
+    )
+
+
+def test_report_from_nothing(tmp_path, monkeypatch, capsys, fake_test_root):
+    assert _run(monkeypatch, 'report', '--from', tmp_path / 'empty') == 1, (
+        'a location without records should fail'
+    )
+    assert 'No result records found' in capsys.readouterr().err, 'the error should say why'
+
+
+def test_cleanup_removes_leftovers(suite, monkeypatch):
+    raw = suite['root'] / 'RAW_DATA'
+    ledger = cloud.Ledger(suite['out'] / 'fetched.json')
+    ledger.add('inst_b/setup1', files=['inst_b/setup1/f1.fits.gz'])
+    status = _run(
+        monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-s', 'inst_a/setup2',
+        '--cleanup'
+    )
+    assert status == 0, 'the run should pass'
+    assert not (raw / 'inst_b' / 'setup1' / 'f1.fits.gz').exists(), (
+        'a file an earlier run fetched, and this run doesn\'t read, should be deleted'
+    )
+    assert (raw / 'inst_a' / 'setup2' / 'f1.fits.gz').is_file(), (
+        'raw data that was never fetched should be kept'
+    )

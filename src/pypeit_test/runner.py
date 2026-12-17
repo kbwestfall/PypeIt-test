@@ -818,6 +818,11 @@ def parser(options=None):
         help='New engine only: --fetch and --cleanup; requires --upload.'
     )
     parser.add_argument(
+        '--resume', default=False, action='store_true',
+        help='New engine only; requires --upload: resume an interrupted run, skipping the '
+             'datasets whose results are already at the --upload destination.'
+    )
+    parser.add_argument(
         '--disk-budget', dest='disk_budget', type=float, default=None,
         help='New engine only: the disk space, in GiB, the run may use for raw data, '
              'products and the PypeIt cache; a dataset starts only when its footprint '
@@ -847,12 +852,15 @@ def check_engine_options(pargs):
             '--steps': pargs.steps is not None, '--reuse': pargs.reuse,
             '--no-deps': pargs.no_deps, '--fetch': pargs.fetch,
             '--upload': pargs.upload is not None, '--cleanup': pargs.cleanup,
-            '--cloud': pargs.cloud, '--disk-budget': pargs.disk_budget is not None
+            '--cloud': pargs.cloud, '--disk-budget': pargs.disk_budget is not None,
+            '--resume': pargs.resume
         }
         errors += [f'{name} requires --engine new' for name, given in new_only.items() if given]
     else:
         if pargs.cloud and pargs.upload is None:
             errors.append('--cloud requires --upload')
+        if pargs.resume and pargs.upload is None:
+            errors.append('--resume requires --upload')
         if pargs.disk_budget is not None and pargs.disk_budget <= 0:
             errors.append('--disk-budget must be positive')
         dropped = {'--prep_only': pargs.prep_only, '--debug': pargs.debug}
@@ -975,6 +983,9 @@ def main():
     # pypeit_test timings has its own options
     if len(sys.argv) > 1 and sys.argv[1] == 'timings':
         return timings.main(sys.argv[2:])
+    # So does pypeit_test report
+    if len(sys.argv) > 1 and sys.argv[1] == 'report':
+        return engine.report_command(sys.argv[2:])
 
     # ---------------------------------------------------------------------------
     # Parse command line arguments

@@ -435,6 +435,35 @@ Because ``--cleanup`` deletes each dataset's output directory once it is finishe
 a scratch output directory with ``-o``, as here, rather than one holding reductions you
 want to keep.
 
+**Resuming a run, and its report.**  A run records what it plans in
+``<outputdir>/run.json``, and each dataset's result, when its job finishes, in
+``<outputdir>/<instrument>/<setup>/result.json``.  With ``--upload``, ``run.json`` is
+uploaded when the run starts, and a dataset's ``result.json`` is uploaded after the rest
+of its files, so a ``result.json`` at the destination means the dataset finished and
+was uploaded in full.
+
+- ``--resume`` (which requires ``--upload``) reruns an interrupted run: add it to the
+  original command.  The datasets with a ``result.json`` at the destination, passed or
+  failed, are not rerun, unless a dataset that depends on them reruns (their products
+  are gone).  The final report covers the whole run, with the earlier results marked
+  ``(from an earlier attempt)``, and their failures count toward the exit status.  To
+  rerun a dataset that failed, start a new run for it.
+- ``pypeit_test report --from <location>`` rebuilds a run's report from its records,
+  even if the run never finished: it lists the datasets that have no result, and counts
+  each as a failure.  The location is the ``--upload`` prefix or directory, or a local
+  run's output directory.  Reading an ``s3://`` prefix needs the ``aws`` command and
+  credentials for the bucket (and the endpoint, e.g. with ``--endpoint-url`` in an
+  ``aws`` profile or ``ENDPOINT_URL``).  ``-r`` writes the detailed report, ``--csv``
+  the performance CSV, and ``--timings`` the updated ``timings.json``.
+
+.. code-block:: console
+
+    $ pypeit_test reduce vet --engine new -s shane_kast_blue/600_4310_d55 --cloud --upload /tmp/upload -o /tmp/redux --resume
+    $ pypeit_test report --from /tmp/upload -r /tmp/report.txt
+
+With ``--cleanup``, a run also deletes the raw files that an earlier, interrupted run
+in the same output directory fetched, if no dataset in this run reads them.
+
 **Options.**  The new engine accepts the same options as the old one, except
 ``-p/--prep_only`` (use ``plan`` to see what would run, or ``--steps pypeit_setup`` to
 run only ``pypeit_setup``) and ``--debug`` (use ``-i shane_kast_blue``).  ``-q`` shows
@@ -778,7 +807,8 @@ Additional Options
                        [-q] [-v] [--coverage COVERAGE] [-r REPORT] [-c CSV] [-w]
                        [--engine {old,new}] [--steps STEPS] [--reuse] [--no-deps]
                        [--json] [--fetch] [--mirror MIRROR] [--upload UPLOAD]
-                       [--cleanup] [--cloud] [--disk-budget DISK_BUDGET]
+                       [--cleanup] [--cloud] [--resume]
+                       [--disk-budget DISK_BUDGET]
                        tests [tests ...]
 
     Run pypeit tests on a set of instruments. Typical call for testing pypeit when
@@ -867,6 +897,10 @@ Additional Options
                             no remaining dataset needs them. (default: False)
       --cloud               New engine only: --fetch and --cleanup; requires
                             --upload. (default: False)
+      --resume              New engine only; requires --upload: resume an
+                            interrupted run, skipping the datasets whose results
+                            are already at the --upload destination. (default:
+                            False)
       --disk-budget DISK_BUDGET
                             New engine only: the disk space, in GiB, the run may
                             use for raw data, products and the PypeIt cache; a

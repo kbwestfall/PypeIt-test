@@ -92,6 +92,13 @@ class Ledger:
             entry['dirs'] = sorted(set(entry['dirs']) | set([] if dirs is None else dirs))
             self._save()
 
+    def raw_dirs(self):
+        """
+        Return the raw directories with something recorded, sorted.
+        """
+        with self.lock:
+            return sorted(self.data)
+
     def remove(self, raw):
         """
         Forget a raw directory, and save the file.
@@ -296,6 +303,31 @@ def cleanup_raw(raw, raw_root, ledger):
     return len(entry['files'])
 
 
+def cleanup_leftovers(needed, raw_root, ledger):
+    """
+    CLEANUP what an earlier, interrupted run fetched and this run doesn't need.
+
+    Parameters
+    ----------
+    needed : set of str
+        The raw directories this run's jobs read.
+    raw_root : pathlib.Path
+        The local ``RAW_DATA``.
+    ledger : Ledger
+        The record of what was downloaded.
+
+    Returns
+    -------
+    dict
+        The number of files deleted for each raw directory cleaned up.
+    """
+    deleted = {}
+    for raw in ledger.raw_dirs():
+        if raw not in needed:
+            deleted[raw] = cleanup_raw(raw, raw_root, ledger)
+    return deleted
+
+
 def upload_files(workdir):
     """
     Select the files of a dataset's output directory that UPLOAD sends.
@@ -347,12 +379,25 @@ def upload_dataset(destination, workdir, key):
         The number of files uploaded.
     errors : list of str
         The files that couldn't be uploaded, with the reasons.
+
+    Notes
+    -----
+    The dataset's ``result.json`` is uploaded last, and only if every other file was,
+    so that its presence at the destination means the upload is complete (see
+    :mod:`pypeit_test.results`).
     """
     errors = []
     uploaded = 0
     for path in upload_files(workdir):
         try:
             destination.upload(path, f'{key}/{path.relative_to(workdir).as_posix()}')
+            uploaded += 1
+        except transport.TransportError as e:
+            errors.append(str(e))
+    record = workdir / 'result.json'
+    if len(errors) == 0 and record.is_file():
+        try:
+            destination.upload(record, f'{key}/result.json')
             uploaded += 1
         except transport.TransportError as e:
             errors.append(str(e))

@@ -201,7 +201,8 @@ def mirror_from(location):
 
 class Destination:
     """
-    Where UPLOAD sends files.  Subclasses provide :meth:`upload`.
+    Where UPLOAD sends files.  Subclasses provide :meth:`upload` and
+    :meth:`download_results`.
     """
 
     def upload(self, local, key):
@@ -220,6 +221,30 @@ class Destination:
         ------
         TransportError
             Raised if the upload fails.
+        """
+        raise NotImplementedError
+
+    def download_results(self, scratch):
+        """
+        Make the result records at the destination readable locally.
+
+        These are the run's ``run.json``, each dataset's ``result.json`` and each
+        global pytest run's ``<name>.result.json`` (see :mod:`pypeit_test.results`).
+
+        Parameters
+        ----------
+        scratch : pathlib.Path
+            An empty directory the records can be downloaded into.
+
+        Returns
+        -------
+        pathlib.Path
+            The directory holding the records, with the destination's layout.
+
+        Raises
+        ------
+        TransportError
+            Raised if the records can't be read.
         """
         raise NotImplementedError
 
@@ -244,6 +269,14 @@ class S3Destination(Destination):
     def __str__(self):
         return self.prefix
 
+    @staticmethod
+    def _aws():
+        """
+        Return the start of every ``aws`` command, with the endpoint if one is set.
+        """
+        endpoint = os.environ.get('ENDPOINT_URL')
+        return ['aws'] + ([] if endpoint is None else ['--endpoint-url', endpoint])
+
     def command(self, local, key):
         """
         Return the ``aws`` command that uploads one file.
@@ -258,13 +291,47 @@ class S3Destination(Destination):
         list of str
             The command.
         """
-        command = ['aws']
-        endpoint = os.environ.get('ENDPOINT_URL')
-        if endpoint is not None:
-            command += ['--endpoint-url', endpoint]
-        return command + [
+        return self._aws() + [
             's3', 'cp', str(local), f'{self.prefix}/{key}', '--no-progress', '--only-show-errors'
         ]
+
+    def download_command(self, scratch):
+        """
+        Return the ``aws`` command that downloads the result records.
+
+        Parameters
+        ----------
+        scratch : pathlib.Path
+            As for :meth:`Destination.download_results`.
+
+        Returns
+        -------
+        list of str
+            The command.
+        """
+        return self._aws() + [
+            's3', 'cp', f'{self.prefix}/', str(scratch), '--recursive', '--exclude', '*',
+            '--include', 'run.json', '--include', '*result.json', '--no-progress',
+            '--only-show-errors'
+        ]
+
+    def download_results(self, scratch):
+        """
+        Download the result records (see :meth:`Destination.download_results`).  A
+        prefix with nothing under it gives an empty directory.
+        """
+        try:
+            result = subprocess.run(
+                self.download_command(scratch), stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True
+            )
+        except OSError as e:
+            raise TransportError(f'Could not run aws to read {self.prefix}: {e}') from e
+        if result.returncode != 0:
+            raise TransportError(
+                f'Could not read the results in {self.prefix}: {result.stdout.strip()}'
+            )
+        return scratch
 
     def upload(self, local, key):
         """
@@ -309,6 +376,13 @@ class LocalDestination(Destination):
             shutil.copyfile(local, dest)
         except OSError as e:
             raise TransportError(f'Could not copy {local} to {dest}: {e}') from e
+
+    def download_results(self, scratch):
+        """
+        Return the directory itself, which already holds the records (see
+        :meth:`Destination.download_results`).
+        """
+        return self.directory
 
 
 def destination_from(location):
