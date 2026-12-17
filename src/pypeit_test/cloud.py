@@ -333,9 +333,12 @@ def upload_files(workdir):
     Select the files of a dataset's output directory that UPLOAD sends.
 
     These are the logs and results: the step logs (``logs/``), the pytest logs and
-    JUnit files (``pytest/``), ``test_state.json``, and every ``*.log`` (the logs
-    PypeIt writes) and ``*.env.json`` (PypeIt's record of its environment) anywhere in
-    the directory.  Reduction products are never uploaded.
+    JUnit files (``pytest/``), ``test_state.json``, the summaries of the software
+    environments (``versions.json`` and ``environment.json``; see
+    :mod:`pypeit_test.versions`), and every ``*.log`` (the logs PypeIt writes) anywhere
+    in the directory.  PypeIt's environment files (``*.env.json``) are summarized in
+    ``environment.json`` rather than uploaded one by one.  Reduction products are never
+    uploaded.
 
     Parameters
     ----------
@@ -353,10 +356,10 @@ def upload_files(workdir):
     for sub in ['logs', 'pytest']:
         if (workdir / sub).is_dir():
             files |= {p for p in (workdir / sub).rglob('*') if p.is_file()}
-    if (workdir / 'test_state.json').is_file():
-        files.add(workdir / 'test_state.json')
+    for name in ['test_state.json', 'versions.json', 'environment.json']:
+        if (workdir / name).is_file():
+            files.add(workdir / name)
     files |= {p for p in workdir.rglob('*.log') if p.is_file()}
-    files |= {p for p in workdir.rglob('*.env.json') if p.is_file()}
     return sorted(files)
 
 

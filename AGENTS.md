@@ -117,6 +117,11 @@ listing must match the current output of `pypeit_test -h`.
   - `results.py` — the result records (`run.json`, each dataset's `result.json`, each
     global pytest run's `<name>.result.json`) that `--resume` and
     `pypeit_test report --from` read, and the choice of datasets a resumed run reruns.
+  - `versions.py` — collects the software environments PypeIt's scripts record (the
+    `PYPEIT_DEPENDENCIES` log line and `*.env.json` files) into `versions.json` and
+    `environment.json`, per dataset and per run; also `pypeit_test versions`.  It parses
+    the logs and files and never imports PypeIt's `pypeit.pkg.environment`, so it works
+    with any PypeIt version.
   - `plugin.py` — the pytest plugin for the tests in the dataset directories, loaded
     by `tests/conftest.py`: the `dataset` fixture (a `DatasetContext`), the
     `--redux_out`, `--steps` and `--run_datasets` options, the `requires_steps` and

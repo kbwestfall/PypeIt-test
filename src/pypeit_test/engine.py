@@ -22,7 +22,9 @@ A run (:func:`run`) goes through these stages:
    ``vet/`` tests wait until they finish; a test that reads a dataset not in the run
    is skipped (:func:`order_for_dependencies`).
 5. **Report**: the text report, the performance CSV, the updated ``timings.json`` and
-   its comparison with the authoritative copy, and the coverage report.  The exit
+   its comparison with the authoritative copy, the summaries of the software
+   environments the datasets ran with (``versions.json`` and ``environment.json``; see
+   :mod:`pypeit_test.versions`), and the coverage report.  The exit
    status counts the failed steps and the failed pytest tests.
 
 The run writes its result records (``run.json`` and each dataset's ``result.json``; see
@@ -65,6 +67,7 @@ from . import schedule
 from . import steps
 from . import timings
 from . import transport
+from . import versions
 
 
 class SelectionError(Exception):
@@ -795,6 +798,10 @@ class DatasetResult:
         The dataset's raw data and output directory.
     earlier : bool, optional
         The result is from an earlier attempt of a resumed run.
+    versions, environment : dict, optional
+        The software environments the dataset's PypeIt scripts recorded: its
+        ``versions.json`` and ``environment.json`` summaries (see
+        :mod:`pypeit_test.versions`).
     """
     plan: TestPlan | None = None
     steps: list = dataclasses.field(default_factory=list)
@@ -809,6 +816,8 @@ class DatasetResult:
     raw_dir: str = ''
     workdir: str = ''
     earlier: bool = False
+    versions: dict | None = None
+    environment: dict | None = None
 
     def __post_init__(self):
         if self.plan is not None:
@@ -839,7 +848,8 @@ class DatasetResult:
             'unit': None if self.unit is None else self.unit.to_dict(),
             'vet': None if self.vet is None else self.vet.to_dict(),
             'errors': list(self.errors), 'notes': list(self.notes), 'disk': self.disk,
-            'pypeit_version': pypeit.__version__
+            'pypeit_version': pypeit.__version__, 'versions': self.versions,
+            'environment': self.environment
         }
 
     @classmethod
@@ -867,7 +877,8 @@ class DatasetResult:
             disk=data.get('disk'), name=data['name'],
             development_test=data.get('development_test', True),
             complete=data.get('complete', False), raw_dir=data.get('raw_dir', ''),
-            workdir=data.get('workdir', ''), earlier=earlier
+            workdir=data.get('workdir', ''), earlier=earlier, versions=data.get('versions'),
+            environment=data.get('environment')
         )
 
     def num_failed(self):
@@ -1333,6 +1344,8 @@ class RunResult:
     unfinished : list of str, optional
         The datasets and global pytest runs planned that have no result, in a report
         rebuilt from a run's records (``pypeit_test report --from``).
+    versions_lines : list of str, optional
+        The summary of the software environments the datasets ran with.
     """
     datasets: list
     pytest: list
@@ -1343,6 +1356,7 @@ class RunResult:
     coverage_file: Path | None = None
     attempts: list = dataclasses.field(default_factory=list)
     unfinished: list = dataclasses.field(default_factory=list)
+    versions_lines: list = dataclasses.field(default_factory=list)
 
     def num_failed(self):
         """
@@ -1434,6 +1448,7 @@ class RunResult:
             )
         disk = sum(r.disk for r in self.datasets if r.disk is not None)
         lines.append(f'Total disk usage: {disk / 2**20:.3f} GiB')
+        lines += self.versions_lines
         lines += [''] + self.timings_lines
         if self.coverage_file is not None:
             lines += ['', 'Coverage:'] + _tail(self.coverage_file, 1)
@@ -1704,6 +1719,7 @@ def report_command(options=None):
             + [f'pytest {name}' for name in global_planned if name not in global_finished]
         )
     )
+    run_result.versions_lines = versions.summary_lines(run_versions(datasets)[0])
     registered, _ = config.load_datasets()
     run_result.timings_lines = timings_summary(
         datasets, timings.load(timings.authoritative_file()),
@@ -1754,6 +1770,52 @@ def order_for_dependencies(plans):
     return ordered
 
 
+def record_versions(result):
+    """
+    Collect the software environments a dataset's PypeIt scripts recorded, write them
+    to its ``versions.json`` and ``environment.json``, and keep them in its result.
+
+    Nothing is done if the job wrote no output directory.  A failure is logged as a
+    warning; it doesn't fail the dataset.
+
+    Parameters
+    ----------
+    result : DatasetResult
+        The result of a job in this run.
+    """
+    workdir = Path(result.workdir)
+    if not workdir.is_dir():
+        return
+    try:
+        result.versions, result.environment = versions.collect(workdir, name=result.name)
+        versions.write(workdir, result.versions, result.environment)
+    except Exception:
+        log.warning(
+            f'{result.name}: could not collect the software environment:\n'
+            f'{traceback.format_exc()}'
+        )
+
+
+def run_versions(datasets):
+    """
+    Merge the datasets' software environments into the run's summaries.
+
+    Parameters
+    ----------
+    datasets : list of DatasetResult
+        The results.
+
+    Returns
+    -------
+    versions, environment : dict
+        The run's ``versions.json`` and ``environment.json`` summaries.
+    """
+    return (
+        versions.merge([r.versions for r in datasets if r.versions is not None]),
+        versions.merge([r.environment for r in datasets if r.environment is not None])
+    )
+
+
 def write_dataset_record(result):
     """
     Write a dataset's result to ``<workdir>/result.json`` (see
@@ -1792,6 +1854,7 @@ def _run_job(reporter, reuse, show_warnings, selected, plan, dependencies):
     except Exception:
         log.error(f'{plan.name}: exception in the job:\n{traceback.format_exc()}')
         result = DatasetResult(plan=plan, errors=[f'Exception: {traceback.format_exc()}'])
+    record_versions(result)
     write_dataset_record(result)
     return result
 
@@ -2211,6 +2274,9 @@ def run(pargs):
         combine_coverage(outputdir, Path(pargs.coverage).absolute())
         run_result.coverage_file = Path(pargs.coverage).absolute()
 
+    run_versions_summary, run_environment = run_versions(run_result.datasets)
+    versions_files = versions.write(outputdir, run_versions_summary, run_environment)
+    run_result.versions_lines = versions.summary_lines(run_versions_summary)
     updated_file = outputdir / 'timings.json'
     run_result.timings_lines = timings_summary(
         run_result.datasets, reference, [d.name for d in registered if d.development_test],
@@ -2234,7 +2300,7 @@ def run(pargs):
     log.close_file()
     num_failed = run_result.num_failed() + len(upload_errors)
     if uploading:
-        files = [report, updated_file, log_file] + (
+        files = [report, updated_file, log_file] + versions_files + (
             [] if pargs.csv is None else [pargs.csv]
         )
         errors = upload_run_files(stages.destination, files, outputdir)

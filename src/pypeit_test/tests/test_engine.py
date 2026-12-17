@@ -34,6 +34,15 @@ name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with open(os.environ['FAKE_RECORD'], 'a') as f:
     f.write(json.dumps([name] + args) + '\\n')
+# As PypeIt's scripts do when they start; numpy's version is FAKE_NUMPY for the
+# datasets whose output directory contains FAKE_NUMPY_FOR
+numpy = '2.4.1'
+if os.environ.get('FAKE_NUMPY_FOR', '') != '' and os.environ['FAKE_NUMPY_FOR'] in os.getcwd():
+    numpy = os.environ['FAKE_NUMPY']
+deps = {'python': '3.13.1', 'platform': 'fake', 'pypeit': '3.1.0',
+        'dependencies': {'numpy': numpy}, 'optional': {}}
+print('[INFO]    :: scriptbase.py 270 record_environment() - PYPEIT_DEPENDENCIES v1 '
+      + json.dumps(deps))
 if name in os.environ.get('FAKE_FAIL', '').split(','):
     sys.exit(1)
 if name in os.environ.get('FAKE_NO_OUTPUT', '').split(','):
@@ -46,6 +55,9 @@ def touch(path):
 
 if name == 'run_pypeit':
     out = Path(args[args.index('-r') + 1]) if '-r' in args else Path('.')
+    env = dict(deps, format=1, created='now', packages=[{'name': 'numpy', 'version': numpy}])
+    out.mkdir(parents=True, exist_ok=True)
+    (out / 'run.env.json').write_text(json.dumps(env))
     touch(out / 'Calibrations' / 'calib.fits')
     touch(out / 'Science' / 'spec2d_frame.fits')
     touch(out / 'Science' / 'spec1d_frame.fits')
@@ -169,6 +181,7 @@ def suite(tmp_path, monkeypatch, fake_test_root):
     monkeypatch.setenv('PYPEIT_TST', str(root))
     monkeypatch.delenv('FAKE_FAIL', raising=False)
     monkeypatch.delenv('FAKE_NO_OUTPUT', raising=False)
+    monkeypatch.delenv('FAKE_NUMPY_FOR', raising=False)
     return {'root': root, 'record': record, 'out': tmp_path / 'out'}
 
 
@@ -1076,6 +1089,28 @@ def test_cloud_run(suite, monkeypatch):
         assert record['name'] == name and record['errors'] == [], (
             f'{name}: its result.json should be uploaded'
         )
+        dataset_versions = json.loads((up / name / 'versions.json').read_text())
+        assert dataset_versions['environments'][0]['sources'] == [name], (
+            f'{name}: its versions.json should be uploaded'
+        )
+        assert (up / name / 'environment.json').is_file(), (
+            f'{name}: its environment.json should be uploaded'
+        )
+        assert list(up.joinpath(name).rglob('*.env.json')) == [], (
+            f'{name}: PypeIt\'s environment files should be summarized, not uploaded'
+        )
+    run_versions = json.loads((up / 'versions.json').read_text())
+    assert len(run_versions['environments']) == 1 and run_versions['unknown'] == [], (
+        'the run\'s versions.json should hold the one environment every dataset used'
+    )
+    assert len(run_versions['environments'][0]['sources']) == 3, (
+        'the run\'s versions.json should name every dataset'
+    )
+    assert (up / 'environment.json').is_file(), 'the run\'s environment.json is uploaded'
+    report = (up / 'pypeit_test_results.txt').read_text()
+    assert 'Software environments: 1 (PypeIt 3.1.0, Python 3.13.1, fake)' in report, (
+        'the report should describe the software the run used'
+    )
     raw = suite['root'] / 'RAW_DATA'
     assert not any(p.is_file() for p in raw.rglob('*')), 'the fetched raw data is cleaned up'
     assert json.loads((suite['out'] / 'fetched.json').read_text()) == {}, (
@@ -1297,4 +1332,43 @@ def test_cleanup_removes_leftovers(suite, monkeypatch):
     )
     assert (raw / 'inst_a' / 'setup2' / 'f1.fits.gz').is_file(), (
         'raw data that was never fetched should be kept'
+    )
+
+
+# ---------------------------------------------------------------------------------------
+# Software environments
+
+
+def test_different_environments(suite, monkeypatch, capsys):
+    monkeypatch.setenv('FAKE_NUMPY_FOR', 'inst_b')
+    monkeypatch.setenv('FAKE_NUMPY', '2.5.0')
+    report = suite['out'] / 'report.txt'
+    status = _run(
+        monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-i', 'inst_a', 'inst_b',
+        '-r', report
+    )
+    assert status == 0, 'different software is reported, not counted as a failure'
+    text = report.read_text()
+    assert 'WARNING: Software environments: 2' in text, (
+        'the report should warn that the datasets ran with different software'
+    )
+    assert 'numpy: 2.4.1 (inst_a/setup1, inst_a/setup2); 2.5.0 (inst_b/setup1)' in text, (
+        'the report should name the package that differs, and where'
+    )
+    dataset = json.loads((suite['out'] / 'inst_b' / 'setup1' / 'versions.json').read_text())
+    assert dataset['environments'][0]['dependencies']['dependencies']['numpy'] == '2.5.0', (
+        'each dataset\'s versions.json should hold its own environment'
+    )
+    record = json.loads((suite['out'] / 'inst_b' / 'setup1' / 'result.json').read_text())
+    assert record['versions'] == dataset, 'the result record should keep the summary'
+
+    capsys.readouterr()
+    assert _run(monkeypatch, 'report', '--from', suite['out']) == 0, (
+        'the rebuilt report should pass'
+    )
+    assert 'WARNING: Software environments: 2' in capsys.readouterr().out, (
+        'the rebuilt report should give the same warning'
+    )
+    assert _run(monkeypatch, 'versions', suite['out']) == 2, (
+        'pypeit_test versions should find the two environments in the output directory'
     )

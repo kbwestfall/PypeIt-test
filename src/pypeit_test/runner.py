@@ -32,6 +32,7 @@ from . import config
 from . import engine
 from . import paths
 from . import timings
+from . import versions
 
 test_run_queue = PriorityQueue()
 """:obj:`queue.Queue`: FIFO queue for test setups to be run."""
@@ -983,9 +984,11 @@ def main():
     # pypeit_test timings has its own options
     if len(sys.argv) > 1 and sys.argv[1] == 'timings':
         return timings.main(sys.argv[2:])
-    # So does pypeit_test report
+    # So do pypeit_test report and pypeit_test versions
     if len(sys.argv) > 1 and sys.argv[1] == 'report':
         return engine.report_command(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == 'versions':
+        return versions.main(sys.argv[2:])
 
     # ---------------------------------------------------------------------------
     # Parse command line arguments

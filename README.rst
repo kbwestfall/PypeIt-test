@@ -407,9 +407,11 @@ off by default and run only when asked for:
   dataset instead.  A raw directory missing from the manifest fails the dataset too; run
   the mirror to add it.
 - ``--upload <prefix>`` sends, as each dataset finishes, its logs and results (the step
-  logs, the pytest logs and JUnit files, ``test_state.json``, and PypeIt's own logs and
-  environment files) to ``<prefix>/<instrument>/<setup>/``, and at the end the run's
-  report, CSV, ``timings.json`` and ``pypeit_test.log`` to ``<prefix>/``.  The prefix is
+  logs, the pytest logs and JUnit files, ``test_state.json``, PypeIt's own logs, and the
+  dataset's ``versions.json`` and ``environment.json``; see `Software environments`_)
+  to ``<prefix>/<instrument>/<setup>/``, and at the end the run's report, CSV,
+  ``timings.json``, ``versions.json``, ``environment.json`` and ``pypeit_test.log`` to
+  ``<prefix>/``.  The prefix is
   an ``s3://`` location (uploaded with ``aws s3 cp``) or a directory.  Reduction
   products are never uploaded.  A failed upload counts as a failure of the dataset.
 - ``--cleanup`` deletes each dataset's output directory, and the raw files ``--fetch``
@@ -463,6 +465,25 @@ was uploaded in full.
 
 With ``--cleanup``, a run also deletes the raw files that an earlier, interrupted run
 in the same output directory fetched, if no dataset in this run reads them.
+
+.. _Software environments:
+
+**Software environments.**  Each PypeIt script records the software it runs with when it
+starts (in PypeIt versions that do; see PypeIt's documentation page "Recording the
+software environment"): one log line, marked ``PYPEIT_DEPENDENCIES v1``, with the Python,
+platform, PypeIt and dependency versions, and, if it writes a log file, every installed
+package in ``<log file stem>.env.json`` next to it.  When a dataset finishes, the engine
+collects these from the dataset's logs and files into two summaries in its output
+directory: ``versions.json`` (each distinct set of dependency versions, once, and
+``unknown`` for logs from a PypeIt that records nothing) and ``environment.json`` (each
+distinct full environment, once).  At the end, the run combines them into
+``<outputdir>/versions.json`` and ``environment.json``, and the report's summary gives
+one line, e.g. ``Software environments: 1 (PypeIt 3.1.0, Python 3.13.1, ...)``, or a
+warning that names each package whose version differs between datasets, and where.
+``pypeit_test versions <directory> [-o DIR]`` does the same for any directory tree (a
+run's output directory, or its uploaded or downloaded results), crediting each record
+to the dataset directory it is in; its exit status is 2 if the datasets didn't all run
+with the same software.
 
 **Options.**  The new engine accepts the same options as the old one, except
 ``-p/--prep_only`` (use ``plan`` to see what would run, or ``--steps pypeit_setup`` to

@@ -342,13 +342,18 @@ def test_upload_files(tmp_path):
     workdir = tmp_path / 'work'
     kept = [
         'logs/reduce.log', 'pytest/vet.xml', 'pytest/vet.log', 'test_state.json',
-        'run_pypeit_20261216.log', 'inst_A/pypeit_setup.log', 'run_pypeit.env.json'
+        'run_pypeit_20261216.log', 'inst_A/pypeit_setup.log', 'versions.json',
+        'environment.json'
     ]
-    for name in kept + ['Science/spec1d.fits', 'QA/PNGs/a.png', 'QA/MF_A.html', 'a.pypeit']:
+    left = [
+        'Science/spec1d.fits', 'QA/PNGs/a.png', 'QA/MF_A.html', 'a.pypeit', 'run_pypeit.env.json'
+    ]
+    for name in kept + left:
         _write(workdir / name, 'x')
     uploaded = [p.relative_to(workdir).as_posix() for p in cloud.upload_files(workdir)]
     assert uploaded == sorted(kept), (
-        'only the logs and results should be uploaded, never the products'
+        'only the logs, results and environment summaries should be uploaded, never the '
+        'products or the environment files the summaries replace'
     )
     assert cloud.upload_files(tmp_path / 'missing') == [], 'a missing directory has no files'
 
