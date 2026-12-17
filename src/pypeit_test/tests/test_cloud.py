@@ -214,8 +214,18 @@ def test_fetch_and_cleanup(tmp_path):
     assert cloud.missing_bytes(manifest, 'inst/setup', raw_root) == 3, (
         'only the files not on disk should count'
     )
-    downloaded, errors = cloud.fetch_raw(source, manifest, 'inst/setup', raw_root, ledger)
-    assert errors == [] and downloaded == 3, 'the two missing files should be downloaded'
+    fetched, errors = cloud.fetch_raw(source, manifest, 'inst/setup', raw_root, ledger)
+    assert errors == [] and fetched == {'inst/setup/a.fits': 1, 'inst/setup/sub/b.fits': 2}, (
+        'the two missing files should be downloaded'
+    )
+    assert cloud.fetch_summary(manifest, 'inst/setup', fetched) == (
+        'downloaded 2 of 3 file(s) (0.0 MiB)'
+    ), 'the log should give the files downloaded out of those in the directory'
+    fetched, errors = cloud.fetch_raw(source, manifest, 'inst/setup', raw_root, ledger)
+    assert errors == [] and fetched == {}, 'a second FETCH should download nothing'
+    assert cloud.fetch_summary(manifest, 'inst/setup', fetched) == (
+        'all 3 file(s) already present'
+    ), 'the log should say when every file is already present'
     assert sorted(source.fetched) == ['inst/setup/a.fits', 'inst/setup/sub/b.fits'], (
         'the file already present should not be downloaded'
     )
@@ -261,14 +271,14 @@ def test_fetch_never_overwrites(tmp_path):
     _write(raw_root / 'inst' / 'setup' / 'a.fits', 'a different file')
     ledger = cloud.Ledger(tmp_path / 'fetched.json')
     source = CountingMirror(tmp_path / 'mirror')
-    downloaded, errors = cloud.fetch_raw(source, manifest, 'inst/setup', raw_root, ledger)
+    fetched, errors = cloud.fetch_raw(source, manifest, 'inst/setup', raw_root, ledger)
     assert len(errors) == 1 and 'differs from the mirror' in errors[0], (
         'a local file of the wrong size should be reported'
     )
     assert (raw_root / 'inst' / 'setup' / 'a.fits').read_text() == 'a different file', (
         'the local file should be left as it is'
     )
-    assert source.fetched == [] and downloaded == 0, 'nothing should be downloaded'
+    assert source.fetched == [] and fetched == {}, 'nothing should be downloaded'
 
 
 def test_fetch_directory_not_mirrored(tmp_path):
@@ -288,16 +298,15 @@ def test_fetch_records_only_good_files(tmp_path):
     manifest['files']['inst/setup/b']['md5'] = '0' * 32
     raw_root = tmp_path / 'raw'
     ledger = cloud.Ledger(tmp_path / 'fetched.json')
-    downloaded, errors = cloud.fetch_raw(
+    fetched, errors = cloud.fetch_raw(
         transport.LocalMirror(tmp_path / 'mirror'), manifest, 'inst/setup', raw_root, ledger
     )
     assert len(errors) == 1 and 'inst/setup/b' in errors[0], 'the bad file should be reported'
     assert ledger.entry('inst/setup')['files'] == ['inst/setup/a.fits'], (
         'only the good file should be recorded'
     )
-    assert downloaded == 1 and not (raw_root / 'inst' / 'setup' / 'b').exists(), (
-        'the bad file should not be kept'
-    )
+    assert fetched == {'inst/setup/a.fits': 1}, 'only the good file should be returned'
+    assert not (raw_root / 'inst' / 'setup' / 'b').exists(), 'the bad file should not be kept'
 
 
 def test_upload_files(tmp_path):

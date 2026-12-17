@@ -429,7 +429,11 @@ with a local directory standing in for S3:
 
 .. code-block:: console
 
-    $ pypeit_test reduce vet --engine new -s shane_kast_blue/600_4310_d55 --cloud --upload /tmp/upload
+    $ pypeit_test reduce vet --engine new -s shane_kast_blue/600_4310_d55 --cloud --upload /tmp/upload -o /tmp/redux
+
+Because ``--cleanup`` deletes each dataset's output directory once it is finished, give
+a scratch output directory with ``-o``, as here, rather than one holding reductions you
+want to keep.
 
 **Options.**  The new engine accepts the same options as the old one, except
 ``-p/--prep_only`` (use ``plan`` to see what would run, or ``--steps pypeit_setup`` to

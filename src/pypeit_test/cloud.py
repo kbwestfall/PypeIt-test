@@ -181,14 +181,15 @@ def fetch_raw(source, manifest, raw, raw_root, ledger, workers=4):
 
     Returns
     -------
-    downloaded : int
-        The number of bytes downloaded.
+    fetched : dict
+        The size in bytes of each file downloaded, keyed by its path relative to the
+        top of ``RAW_DATA``.
     errors : list of str
         The problems; empty if the directory is complete.
     """
     files = mirror.directory_files(manifest, raw)
     if len(files) == 0:
-        return 0, [
+        return {}, [
             f'The raw directory {raw} is not in the mirror {source}; run tools/mirror_raw_data '
             'mirror to update the mirror'
         ]
@@ -205,7 +206,7 @@ def fetch_raw(source, manifest, raw, raw_root, ledger, workers=4):
         else:
             needed[path] = info
     if len(errors) > 0 or len(needed) == 0:
-        return 0, errors
+        return {}, errors
 
     raw_root.mkdir(parents=True, exist_ok=True)
     dirs = []
@@ -230,7 +231,34 @@ def fetch_raw(source, manifest, raw, raw_root, ledger, workers=4):
             except transport.TransportError as e:
                 errors.append(str(e))
     ledger.add(raw, files=fetched)
-    return sum(needed[path]['size'] for path in fetched), errors
+    return {path: needed[path]['size'] for path in sorted(fetched)}, errors
+
+
+def fetch_summary(manifest, raw, fetched):
+    """
+    Describe what FETCH did for a raw directory, for the log.
+
+    Parameters
+    ----------
+    manifest : dict
+        The mirror's manifest.
+    raw : str
+        The raw directory, relative to the top of ``RAW_DATA``.
+    fetched : dict
+        The files downloaded, as returned by :func:`fetch_raw`.
+
+    Returns
+    -------
+    str
+        E.g. ``all 26 file(s) already present`` or
+        ``downloaded 24 of 26 file(s) (21.1 MiB)``.
+    """
+    num_files = len(mirror.directory_files(manifest, raw))
+    if len(fetched) == 0:
+        return f'all {num_files} file(s) already present'
+    nbytes = sum(fetched.values())
+    size = f'{nbytes / 2**30:.2f} GiB' if nbytes >= 2**30 else f'{nbytes / 2**20:.1f} MiB'
+    return f'downloaded {len(fetched)} of {num_files} file(s) ({size})'
 
 
 def cleanup_raw(raw, raw_root, ledger):

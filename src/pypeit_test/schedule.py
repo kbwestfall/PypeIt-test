@@ -236,17 +236,17 @@ class Scheduler:
         """
         log.info(f'FETCH {raw}')
         try:
-            downloaded, errors = cloud.fetch_raw(
+            fetched, errors = cloud.fetch_raw(
                 self.stages.source, self.stages.manifest, raw, self.stages.raw_root,
                 self.stages.ledger
             )
         except Exception:
-            downloaded, errors = 0, [f'FETCH {raw} failed:\n{traceback.format_exc()}']
+            errors = [f'FETCH {raw} failed:\n{traceback.format_exc()}']
         self.raws[raw].errors = errors
         if len(errors) > 0:
             log.error(f'FETCH {raw} failed:\n    ' + '\n    '.join(errors))
         else:
-            log.info(f'FETCH {raw}: downloaded {_gib(downloaded)}')
+            log.info(f'FETCH {raw}: {cloud.fetch_summary(self.stages.manifest, raw, fetched)}')
 
     def _admitter(self):
         """
