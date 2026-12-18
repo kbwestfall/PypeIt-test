@@ -38,6 +38,14 @@ from pypeit import log
 
 from . import cloud
 
+CACHE_RESERVE = 20 * 2**30
+"""
+The disk, in bytes, reserved in a disk budget for the PypeIt cache (telluric grids,
+archived wavelength solutions), which every dataset in a pod shares and which is never
+cleaned up.  The two TelFit telluric grids alone are 7.7 GiB each.  ``gen_kube_devsuite``
+includes it when it sizes a job's disk.
+"""
+
 
 @dataclasses.dataclass
 class CloudStages:
@@ -102,10 +110,9 @@ class Scheduler:
     """
     Run the jobs of a set of plans; see the module docstring.
 
-    The cache reserve is 10 GiB, counted once for the run when there is a budget: the
-    PypeIt cache (telluric grids, archived wavelength solutions) is shared by every
-    dataset in a pod and never cleaned up.  It is an estimate, to be revised from the
-    disk use measured on Nautilus.
+    The cache reserve (:data:`CACHE_RESERVE`, 20 GiB) is counted once for the run when
+    there is a budget.  It is an estimate, to be revised from the disk use measured on
+    Nautilus.
 
     Parameters
     ----------
@@ -162,7 +169,7 @@ class Scheduler:
                 if dep in self.dependents:
                     self.dependents[dep].append(job.plan.dataset.name)
         self.raws = {raw: _Raw() for job in self.jobs for raw in job.raw_dirs}
-        self.reserved = 0 if budget is None else 10 * 2**30
+        self.reserved = 0 if budget is None else CACHE_RESERVE
         self.next_start = 0
         self.lock = threading.Condition()
 

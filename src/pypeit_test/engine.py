@@ -2302,7 +2302,7 @@ def run(pargs):
     if uploading:
         files = [report, updated_file, log_file] + versions_files + (
             [] if pargs.csv is None else [pargs.csv]
-        )
+        ) + ([] if run_result.coverage_file is None else [run_result.coverage_file])
         errors = upload_run_files(stages.destination, files, outputdir)
         if len(errors) > 0:
             print(

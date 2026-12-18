@@ -616,18 +616,19 @@ def test_upload_after_each_job(tmp_path, aws_stub, monkeypatch):
     )
 
 
-@pytest.mark.parametrize('budget, expected', [(15 * GIB, 1), (17 * GIB, 2), (None, 3)])
-def test_disk_budget(tmp_path, budget, expected):
+@pytest.mark.parametrize('room, expected', [(5 * GIB, 1), (7 * GIB, 2), (None, 3)])
+def test_disk_budget(tmp_path, room, expected):
     names = ['inst/a', 'inst/b', 'inst/c']
     recorder = Recorder(tmp_path / 'raw', {})
     plans = [_plan(tmp_path, name) for name in names]
-    # 3 GiB of products each, on top of the 10 GiB cache reserve
+    # 3 GiB of products each, in the room left beside the cache reserve
+    budget = None if room is None else schedule.CACHE_RESERVE + room
     schedule.Scheduler(
         plans, recorder.run_job, recorder.stop_job, threads=3,
         products={name: 3 * GIB for name in names}, budget=budget
     ).run()
     assert recorder.max_active == expected, (
-        f'with a budget of {budget}, {expected} job(s) should run at once'
+        f'with {room} bytes beside the cache reserve, {expected} job(s) should run at once'
     )
     assert recorder.order == names, 'the jobs should start in the order given'
 
@@ -639,7 +640,7 @@ def test_oversized_job_runs_alone(tmp_path):
     stages = schedule.CloudStages(raw_root=tmp_path / 'raw', cleanup=True)
     schedule.Scheduler(
         [_plan(tmp_path, name) for name in names], recorder.run_job, recorder.stop_job,
-        threads=3, products=products, budget=15 * GIB, stages=stages
+        threads=3, products=products, budget=schedule.CACHE_RESERVE + 5 * GIB, stages=stages
     ).run()
     assert recorder.order == names, 'the oversized job should still run, in its turn'
     assert recorder.max_active == 2, (

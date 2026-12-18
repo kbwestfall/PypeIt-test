@@ -409,9 +409,9 @@ off by default and run only when asked for:
 - ``--upload <prefix>`` sends, as each dataset finishes, its logs and results (the step
   logs, the pytest logs and JUnit files, ``test_state.json``, PypeIt's own logs, and the
   dataset's ``versions.json`` and ``environment.json``; see `Software environments`_)
-  to ``<prefix>/<instrument>/<setup>/``, and at the end the run's report, CSV,
-  ``timings.json``, ``versions.json``, ``environment.json`` and ``pypeit_test.log`` to
-  ``<prefix>/``.  The prefix is
+  to ``<prefix>/<instrument>/<setup>/``, and at the end the run's report, CSV, coverage
+  report (with ``--coverage``), ``timings.json``, ``versions.json``, ``environment.json``
+  and ``pypeit_test.log`` to ``<prefix>/``.  The prefix is
   an ``s3://`` location (uploaded with ``aws s3 cp``) or a directory.  Reduction
   products are never uploaded.  A failed upload counts as a failure of the dataset.
 - ``--cleanup`` deletes each dataset's output directory, and the raw files ``--fetch``
@@ -423,7 +423,7 @@ off by default and run only when asked for:
 
 ``--cloud`` is ``--fetch --cleanup`` and requires ``--upload``.  ``--disk-budget <GiB>``
 limits the disk a run uses: a dataset starts only when its footprint (the raw data still
-to download, its product disk use from ``timings.json``, and a 10 GiB reserve for the
+to download, its product disk use from ``timings.json``, and a 20 GiB reserve for the
 PypeIt cache, counted once) fits within the budget.  Datasets start in the run's order,
 so a dataset that doesn't fit holds back the ones behind it; one too large for the
 budget on its own runs alone.  For example, to run one dataset as a cloud job would,
@@ -685,90 +685,114 @@ Then set the ``QT_QPA_PLATFORM`` environment variable to
 Running in Nautilus
 -------------------
 
-The test suite can be run in the `Nautilus cluster <https://docs.nationalresearchplatform.org/>`__.
-To generate the YAML for a test-suite job, use ``gen_kube_devsuite``.  If needed,
-a specific branch of both the PypeIt repository and the PypeIt-test
-repository can be chosen using ``-p`` and ``-d`` respectively.  These default to
-``develop`` if not specified. The YAML file can then be run using ``kubectl``.
-
-Until the cut-over, ``gen_kube_devsuite`` defaults to cloning the development
-suite.  To run ``PypeIt-test``, pass its repository URL with ``--dev_fork``.
-
-For example to run using the pypeit_branch on the PypeIt repo and the
-test_branch on the PypeIt-test repo:
+The test suite can be run in the `Nautilus cluster
+<https://docs.nationalresearchplatform.org/>`__.  ``nautilus/gen_kube_devsuite`` writes
+the YAML of a Kubernetes job, which you submit with ``kubectl``.  The job installs
+PypeIt and PypeIt-test from git and runs the new engine with the cloud stages (see
+**Cloud stages** under `The new engine`_): each dataset's raw data is fetched from the
+S3 mirror (see `The S3 mirror of RAW_DATA`_) just before it runs, its logs and results
+are uploaded as soon as it finishes, and its raw data and products are deleted once
+nothing else needs them.  So the pod needs disk only for the datasets in progress, and
+the results of a job that dies are not lost.
 
 .. code-block:: console
 
     $ cd $PYPEIT_TST/nautilus
-    $ ./gen_kube_devsuite test-job-name test_job_file.yml -p pypeit_branch -d test_branch --dev_fork <PypeIt-test repository URL>
-    $ kubectl create -f test_job_file.yml
+    $ ./gen_kube_devsuite test-job-name test_job_file.yml -p pypeit_branch -d test_branch
+    $ kubectl -n pypeit create -f test_job_file.yml
 
-The results of the test suite are copied to Nautilus S3 under
-``s3://pypeit/Reports/``. And can be retrieved using the AWS CLI as
-follows:
-
-.. code-block:: console
-
-    aws --endpoint  https://s3-west.nrp-nautilus.io s3 cp s3://pypeit/Reports/test-job-name.report .
-
-The job also uploads the performance statistics to
-``s3://pypeit/Reports/test-job-name_performance.csv`` and a tarball of the
-test logs to ``s3://pypeit/Logs/test-job-name.logs.tgz``.
-
-``rclone`` can also be used to access the Nautilus S3 storage. When
-configuring use ``https://s3-west.nrp-nautilus.io`` as the endpoint.
-
-The default job created by ``gen_kube_devsuite``  runs directly from git. However it can be changed to run
-by building a new PypeIt package and installing from that, simulating what a user would get when
-installing from PyPi. This is enabled with the ``--from_wheel`` or ``-w`` option.
-
-``gen_kube_devsuite`` has additional code for generating coverage
-information and the test priority list. If ``--coverage`` and
-``--priority_list`` are used, these files are also copied to S3:
+The first two arguments are the job's name (lower-case letters, digits, ``-`` and
+``.``) and the YAML file to write.  Any further arguments are passed to ``pypeit_test``:
+the test types and the selection, which default to ``all``.  Give them as one quoted
+string, because several of the generator's own options (``-p``, ``-d``, ``-v``, ``-w``)
+mean something else to ``pypeit_test``:
 
 .. code-block:: console
 
-    $ ./gen_kube_devsuite coverage-job-name coverage_job_file.yml --coverage
-    $ ./gen_kube_devsuite priority-job-name priority_job_file.yml --priority_list
-    $ kubectl create -f coverage_job_file.yml
-    $ kubectl create -f priority_job_file.yml
-    $ # Wait several hours
-    $ export ENDPOINT=https://s3-west.nrp-nautilus.io
-    $ aws --endpoint $ENDPOINT s3 cp s3://pypeit/Reports/coverage-job-name.report .
-    $ aws --endpoint $ENDPOINT s3 cp s3://pypeit/Reports/priority-job-name.report .
-    $ aws --endpoint $ENDPOINT s3 cp s3://pypeit/Reports/coverage-job-name.coverage.report .
-    $ aws --endpoint $ENDPOINT s3 cp s3://pypeit/Reports/priority-job-name.test_priority_list .
+    $ ./gen_kube_devsuite kast-job kast_job.yml "reduce vet -i shane_kast_blue"
 
-Notice that ``--coverage`` can affect the performance of tests, so it's best
-not to run it and ``--priority_list`` together.
+The main options are:
 
-To monitor a test in Nautilus as it is running, the logs can be tailed:
+- ``-p/--pypeit_branch`` and ``--pypeit_fork``: the PypeIt branch and repository to test
+  (``develop`` of ``pypeit/PypeIt`` by default).
+- ``-d/--dev_branch`` and ``--dev_fork``: the PypeIt-test branch and repository to clone
+  (``develop`` of ``pypeit/PypeIt-test`` by default).
+- ``-w/--from_wheel``: build a PypeIt wheel and install from it, as a user installing
+  from PyPI would, instead of installing PypeIt from git in editable mode.
+- ``--ncpu``, ``--ram`` and ``--storage``: the CPUs, memory (Gi) and disk (Gi) to
+  request, each optionally followed by a comma and the limit (Nautilus allows limits of
+  at most 1.2 times the requests).  The CPU request, rounded down, is the number of
+  parallel jobs (``-t``).  The disk is sized automatically unless ``--storage`` is given
+  (see below).
+- ``--coverage``: collect code coverage, and upload the coverage report.  Coverage slows
+  the tests, so the run's times are not representative.
+- ``--container``: the image, ``python3.12`` by default; ``python3.X`` selects that
+  Python image from Docker Hub, and anything else is used as the image's full path,
+  e.g. ``--container docker.io/library/ubuntu:22.04``.
+- ``--retries``: how many times Kubernetes starts a new pod if the pod is lost (2 by
+  default; see below).
+- ``-v``: pass ``-v`` to ``pypeit_test``.
+
+Run ``./gen_kube_devsuite -h`` for the rest.
+
+**Before writing the YAML,** the generator expands the job's selection locally, as
+``pypeit_test plan`` does, from the dataset files of your checkout, which should match
+the branch the job clones.  It then:
+
+- checks that every raw directory the job reads is in the manifest of the mirror
+  (``--check_mirror``, the public URL of the S3 mirror by default), and stops, writing
+  nothing, if one isn't.  Update the mirror, or pass ``--skip_manifest_check`` to write
+  the YAML anyway (the datasets whose raw data is missing then fail).
+- sizes the pod's disk: the footprints of the ``2 x threads`` largest datasets (those
+  running and those fetched ahead), each its raw size from the manifest plus its product
+  disk use from ``timings.json``, plus the 20 GiB reserve for the PypeIt cache, divided
+  by 0.9 and rounded up to 10 Gi, with a minimum of 20 Gi.  The limit equals the
+  request, and the run's ``--disk-budget`` is 90% of the request, leaving room for the
+  installed software.  A full run with 8 parallel jobs needs about 160 Gi.
+
+**Where the results go.**  Each job uploads to its own prefix,
+``s3://pypeit/Reports/<name>-<UTC time>/``, fixed when the YAML is written and printed
+by the generator: each dataset's logs and results under
+``<prefix>/<instrument>/<setup>/``, and at the end the run's report
+(``pypeit_test_results.txt``), performance CSV (``performance.csv``), coverage report,
+``timings.json``, ``versions.json``, ``environment.json`` and ``pypeit_test.log`` under
+``<prefix>/``.  Rebuild the report at any time, even while the job is running or after
+it died, with:
 
 .. code-block:: console
 
-    $ kubectl get pods
+    $ pypeit_test report --from s3://pypeit/Reports/test-job-name-20261217T120000Z -r report.txt
+
+Reading the bucket needs the ``aws`` command, credentials for it, and the endpoint
+``https://s3-west.nrp-nautilus.io`` (e.g. ``export
+ENDPOINT_URL=https://s3-west.nrp-nautilus.io``).  Single files can be copied directly:
+
+.. code-block:: console
+
+    $ aws --endpoint-url https://s3-west.nrp-nautilus.io s3 cp s3://pypeit/Reports/test-job-name-20261217T120000Z/pypeit_test_results.txt .
+
+``rclone`` can also be used to access the Nautilus S3 storage; when configuring it, use
+``https://s3-west.nrp-nautilus.io`` as the endpoint.
+
+**Lost pods.**  If the pod is lost (evicted, preempted, or its node fails), Kubernetes
+starts a new one, up to ``--retries`` times.  The job always runs with ``--resume``, so
+the new pod skips the datasets already uploaded and runs the rest.  The job doesn't
+return ``pypeit_test``'s exit status (it prints it as its last line instead), so failed
+tests, which are in the report, don't cause a retry.
+
+**Monitoring.**  The generator prints the commands for following the job:
+
+.. code-block:: console
+
+    $ kubectl -n pypeit get pods
 
     NAME                         READY    STATUS    RESTARTS
     test-job-name--1-fpjxw       1/1      RUNNING   0
 
-    $ kubectl logs -f test-job-name--1-fpjxw
+    $ kubectl -n pypeit logs -f job/test-job-name
 
-Additionally they can be monitored with the `Nautilus Grafana page <https://grafana.nrp-nautilus.io/?orgId=1>`__.
-
-By default ``gen_kube_devsuite`` creates a job using the Python 3.12 container
-from Docker Hub (``--container python3.12``). It also supports running with different python versions by
-selecting a different container. For example:
-
-.. code-block:: console
-
-    $ ./gen_kube_devsuite test-python3.11-job test-python3.11-job.yml --container python3.11
-
-Any of the standard python images in docker hub can be used. To use a different container the full
-download path must be given. For example:
-
-.. code-block:: console
-
-    $ ./gen_kube_devsuite test-ubuntu-job test-ubuntu-job.yml --container docker.io/library/ubuntu:22.04
+The job can also be monitored with the `Nautilus Grafana page
+<https://grafana.nrp-nautilus.io/?orgId=1>`__.
 
 
 The S3 mirror of RAW_DATA

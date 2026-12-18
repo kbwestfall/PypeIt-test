@@ -1157,6 +1157,21 @@ def test_fetch_without_a_manifest(suite, monkeypatch):
     assert _recorded(suite) == [], 'nothing should run'
 
 
+def test_cloud_run_uploads_coverage(suite, monkeypatch):
+    mirror_dir = _mirror_raw_data(suite)
+    shutil.rmtree(suite['root'] / 'RAW_DATA')
+    up = suite['out'].parent / 'up'
+    status = _run(
+        monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-s', 'inst_a/setup1',
+        '--cloud', '--mirror', mirror_dir, '--upload', up, '--coverage',
+        suite['out'] / 'coverage.report'
+    )
+    assert status == 0, 'the cloud run should pass'
+    assert (up / 'coverage.report').is_file(), (
+        'the coverage report should be uploaded with the run\'s files'
+    )
+
+
 # ---------------------------------------------------------------------------------------
 # Result records, --resume and report --from
 
