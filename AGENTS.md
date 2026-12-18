@@ -75,7 +75,6 @@ Nautilus.  Read it before running or changing the tests.
 
 **Keep `README.rst` consistent with the code.**  Any change to the test
 framework (`src/pypeit_test/`, `tests/conftest.py`,
-`nautilus/gen_kube_devsuite`,
 `tools/source_headless_test.sh`, etc.) must be verified against `README.rst`, and the
 README updated in the same change if it no longer matches; e.g., the `pypeit_test -h`
 listing must match the current output of `pypeit_test -h`.
@@ -137,6 +136,15 @@ listing must match the current output of `pypeit_test -h`.
     orchestration, threading and reporting.  The two engines run side by side until
     the new one is the default (the plan's Phase 9).
   - `paths.py` — the one place the test-suite paths are defined.
+  - `kube/` — `pypeit_test kube`, which writes the Kubernetes jobs for the Nautilus
+    cluster: `devsuite.py` (`kube devsuite`, the job that runs `pypeit_test` with the
+    cloud stages) and `mirror_job.py` (`kube mirror`, the job that runs
+    `tools/mirror_raw_data mirror`), dispatched by `command.py`; and `rclone.conf`, the
+    `rclone` remotes (Google Drive and the S3 mirror), installed as package data.
+    `tools/mirror_raw_data` reads `rclone.conf` from the checkout without importing
+    PypeIt, so `kube/__init__.py` imports nothing.  `kube devsuite` selects the branches
+    to test with `-p/--pypeit_branch` and `-d/--dev_branch`; note that `-p` means
+    something different (`--prep_only`) in `pypeit_test`.
   - `tests/` — the harness's own tests, which need no raw data and run in CI;
     `tests/synthetic.py` builds synthetic PypeIt products and datasets for them.
 - **`tests/`** — the PypeIt tests and their inputs:
@@ -182,12 +190,6 @@ listing must match the current output of `pypeit_test -h`.
   (`--remote` or `PYPEIT_RAW_DATA_REMOTE`), deleting nothing unless `--sync` is given.
   The manifest code is `src/pypeit_test/mirror.py`, standard library only, so mirror
   mode runs in a bare Python container.
-- **`nautilus/`** — Kubernetes/Nautilus cluster job generation
-  (`gen_kube_devsuite`, and `gen_kube_mirror` for the job that runs
-  `tools/mirror_raw_data mirror` in the cluster), Docker definitions, and the `rclone`
-  remotes (`rclone.conf`: Google Drive and the S3 mirror).  `gen_kube_devsuite` selects the branches to
-  test with `-p/--pypeit_branch` and `-d/--dev_branch`; note that `-p` means
-  something different (`--prep_only`) in `pypeit_test`.
 
 The shared agent skills (`add-devsuite-setup`, `run-dev-suite`, `new-spectrograph`,
 …) live in the dev suite's `.claude/skills/`, not here; the two repositories share one
@@ -233,7 +235,7 @@ also how an example dataset, outside the development tests, is added: leave out
 ## Coding Conventions
 
 **The harness (`src/pypeit_test/`) and the tests (`tests/`) follow the conventions
-below.**  The notebooks in `nautilus/` have no style requirements.
+below.**
 
 As in the main repo, **these conventions apply to new code.**  Much of the
 existing code does not yet follow them; it is migrated gradually, and only when

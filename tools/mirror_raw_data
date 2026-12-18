@@ -9,8 +9,8 @@ Google Drive holds the authoritative ``RAW_DATA``.  This tool has two modes:
   checksum.  Cloud jobs download their raw data from the mirror, guided by the manifest.
   The mirror is updated by hand, before a cloud run, whenever ``RAW_DATA`` on Google
   Drive has changed.  It normally runs on Nautilus, in the job that
-  ``nautilus/gen_kube_mirror`` writes, which has the Google Drive service account and
-  the S3 credentials; it uses the remotes in ``nautilus/rclone.conf``.
+  ``pypeit_test kube mirror`` writes, which has the Google Drive service account and
+  the S3 credentials; it uses the remotes in ``src/pypeit_test/kube/rclone.conf``.
 - ``local`` copies all of ``RAW_DATA``, or only the raw directories of chosen datasets
   (selected with ``-i``/``-s`` as ``pypeit_test`` selects them), to the local
   ``RAW_DATA``.  It uses the developer's own ``rclone`` remote, given with ``--remote``
@@ -69,7 +69,7 @@ def parse_args(argv=None):
         help='The rclone path of the top of the mirror, <remote>:<bucket>/<prefix>.'
     )
     sub.add_argument(
-        '--config', default=str(top / 'nautilus' / 'rclone.conf'),
+        '--config', default=str(top / 'src' / 'pypeit_test' / 'kube' / 'rclone.conf'),
         help='The rclone configuration file, which defines the remotes.'
     )
     sub.add_argument(

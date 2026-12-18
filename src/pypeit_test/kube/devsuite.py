@@ -1,6 +1,5 @@
-#!/usr/bin/env python3
 """
-Write the Kubernetes job that runs PypeIt-test on Nautilus.
+Write the Kubernetes job that runs PypeIt-test on Nautilus (``pypeit_test kube devsuite``).
 
 The job installs PypeIt and PypeIt-test from git and runs the new engine with the cloud
 stages (see "Cloud stages" in the README): each dataset's raw data is fetched from the
@@ -45,14 +44,14 @@ from pypeit_test import timings
 from pypeit_test import transport
 
 
-def parse_args(argv=None):
+def parse_args(argv):
     """
     Parse the command-line arguments.
 
     Parameters
     ----------
-    argv : list of str, optional
-        The arguments; if None, ``sys.argv[1:]`` is used.
+    argv : list of str
+        The arguments that follow ``pypeit_test kube devsuite``.
 
     Returns
     -------
@@ -60,7 +59,7 @@ def parse_args(argv=None):
         The parsed arguments.
     """
     parser = argparse.ArgumentParser(
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        prog='pypeit_test kube devsuite', formatter_class=argparse.ArgumentDefaultsHelpFormatter,
         description='Write the Kubernetes job that runs PypeIt-test on Nautilus, fetching '
                     'each dataset\'s raw data from the S3 mirror and uploading its results.'
     )
@@ -406,14 +405,14 @@ def job(args, threads, prefix, budget, storage):
     }
 
 
-def main(argv=None):
+def main(argv):
     """
     Check the job's selection against the mirror, size its disk, and write its YAML.
 
     Parameters
     ----------
-    argv : list of str, optional
-        The command-line arguments; if None, ``sys.argv[1:]`` is used.
+    argv : list of str
+        The arguments that follow ``pypeit_test kube devsuite``.
 
     Returns
     -------
@@ -483,6 +482,3 @@ def main(argv=None):
     )
     return 0
 
-
-if __name__ == '__main__':
-    sys.exit(main())

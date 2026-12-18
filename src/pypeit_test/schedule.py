@@ -42,8 +42,8 @@ CACHE_RESERVE = 20 * 2**30
 """
 The disk, in bytes, reserved in a disk budget for the PypeIt cache (telluric grids,
 archived wavelength solutions), which every dataset in a pod shares and which is never
-cleaned up.  The two TelFit telluric grids alone are 7.7 GiB each.  ``gen_kube_devsuite``
-includes it when it sizes a job's disk.
+cleaned up.  The two TelFit telluric grids alone are 7.7 GiB each.
+``pypeit_test kube devsuite`` includes it when it sizes a job's disk.
 """
 
 

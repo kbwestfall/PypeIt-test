@@ -1,11 +1,8 @@
 """
-Tests of the S3 mirror's manifest and commands (:mod:`pypeit_test.mirror`), of
-``tools/mirror_raw_data``, with ``rclone`` replaced by a stub, and of
-``nautilus/gen_kube_mirror``.
+Tests of the S3 mirror's manifest and commands (:mod:`pypeit_test.mirror`), and of
+``tools/mirror_raw_data``, with ``rclone`` replaced by a stub.
 """
 import datetime
-import importlib.machinery
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -13,7 +10,6 @@ import subprocess
 import sys
 
 import pytest
-import yaml
 
 from pypeit_test import mirror
 
@@ -286,7 +282,7 @@ def test_tool_mirror(tmp_path, stub_rclone):
     assert calls[0][1:3] == ['gdrive:RAW_DATA', 's3:pypeit/RAW_DATA'], (
         'The default sync should go from Google Drive to s3:pypeit/RAW_DATA'
     )
-    config = str(_repo_root() / 'nautilus' / 'rclone.conf')
+    config = str(_repo_root() / 'src' / 'pypeit_test' / 'kube' / 'rclone.conf')
     assert all(config in c and 'http://s3.internal' in c for c in calls), (
         'Every call should use the Nautilus configuration and the given endpoint'
     )
@@ -367,70 +363,3 @@ def test_tool_local_bad_selection(stub_rclone, fake_test_root):
     result = _run_tool('local', '--remote', 'mine:RAW_DATA', '-s', 'shane_kast_blue/nosuch')
     assert result.returncode == 2, 'An invalid selection should be refused'
     assert len(stub_rclone()) == 0, 'Nothing should be copied'
-
-
-# --- nautilus/gen_kube_mirror
-
-def _gen_kube_mirror():
-    """
-    Import ``nautilus/gen_kube_mirror``, which has no ``.py`` extension, as a module.
-    """
-    path = _repo_root() / 'nautilus' / 'gen_kube_mirror'
-    loader = importlib.machinery.SourceFileLoader('gen_kube_mirror', str(path))
-    spec = importlib.util.spec_from_loader('gen_kube_mirror', loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
-
-
-def test_gen_kube_mirror(tmp_path):
-    outfile = tmp_path / 'mirror.yaml'
-    assert _gen_kube_mirror().main([str(outfile)]) == 0, 'The generator should succeed'
-    job = yaml.safe_load(outfile.read_text())
-    assert job['metadata']['name'] == 'pypeit-mirror-raw-data', 'The job name should be fixed'
-    assert job['spec']['ttlSecondsAfterFinished'] == 86400, (
-        'The finished job should be deleted after a day, freeing its name'
-    )
-    pod = job['spec']['template']['spec']
-    assert {v['name'] for v in pod['volumes'] if 'secret' in v} == {
-        'prp-s3-credentials', 'devsuite-rawdata'
-    }, 'The job should mount the S3 credentials and the Google Drive service account'
-    container = pod['containers'][0]
-    assert container['image'] == 'docker.io/library/python:3.12', (
-        'The default container should be Python 3.12'
-    )
-    resources = container['resources']
-    assert resources['limits'] == resources['requests'], (
-        'Nautilus allows limits of at most 1.2 times the requests; they should be equal'
-    )
-    script = container['args'][0]
-    assert ('git clone --branch develop --depth 1 https://github.com/pypeit/PypeIt-test.git'
-            in script), 'The job should clone the develop branch of PypeIt-test'
-    assert 'tools/mirror_raw_data mirror --check-public' in script, (
-        'The job should run the mirror and check that the files are public'
-    )
-    assert 's3://pypeit/Logs/pypeit-mirror-raw-data-' in script, (
-        'The job should upload its output'
-    )
-
-
-def test_gen_kube_mirror_options(tmp_path):
-    outfile = tmp_path / 'mirror.yaml'
-    _gen_kube_mirror().main([
-        str(outfile), '--name', 'Test-Mirror', '--dev_fork', 'https://example.org/t.git', '-d',
-        'phase8', '--container', 'python3.11', '--ttl', '60', '--no_check_public', '--dry_run'
-    ])
-    job = yaml.safe_load(outfile.read_text())
-    assert job['metadata']['name'] == 'test-mirror', 'The name should be lower case'
-    assert job['spec']['ttlSecondsAfterFinished'] == 60, 'The TTL should be the one given'
-    container = job['spec']['template']['spec']['containers'][0]
-    assert container['image'] == 'docker.io/library/python:3.11', (
-        'The container should be the Python version given'
-    )
-    script = container['args'][0]
-    assert 'git clone --branch phase8 --depth 1 https://example.org/t.git' in script, (
-        'The job should clone the given fork and branch'
-    )
-    assert 'mirror_raw_data mirror --dry-run' in script and '--check-public' not in script, (
-        'The job should do a dry run without the public check'
-    )

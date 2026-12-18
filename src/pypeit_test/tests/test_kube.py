@@ -1,14 +1,14 @@
 """
-Tests of ``nautilus/gen_kube_devsuite``, which writes the Kubernetes job that runs
-PypeIt-test on Nautilus.
+Tests of :mod:`pypeit_test.kube`, which writes the Kubernetes jobs for Nautilus: the
+``pypeit_test kube`` command, the job that runs PypeIt-test (``kube devsuite``), the job
+that updates the S3 mirror (``kube mirror``), and the packaged ``rclone.conf``.
 
-The selection is expanded from the real dataset files (linked into the fake checkout by
-the ``fake_test_root`` fixture), and the mirror is a local directory holding only a
-manifest.
+For ``kube devsuite``, the selection is expanded from the real dataset files (linked into
+the fake checkout by the ``fake_test_root`` fixture), and the mirror is a local directory
+holding only a manifest.
 """
 import datetime
-import importlib.machinery
-import importlib.util
+from importlib import resources
 import json
 from pathlib import Path
 import re
@@ -18,7 +18,11 @@ import pytest
 import yaml
 
 from pypeit_test import mirror
+from pypeit_test import runner
 from pypeit_test import schedule
+from pypeit_test.kube import command
+from pypeit_test.kube import devsuite
+from pypeit_test.kube import mirror_job
 
 
 GIB = 2**30
@@ -34,18 +38,6 @@ def _repo_root():
     Return the top-level directory of the repository (see ``conftest._repo_root``).
     """
     return Path(__file__).resolve().parents[3]
-
-
-def _gen_kube_devsuite():
-    """
-    Import ``nautilus/gen_kube_devsuite``, which has no ``.py`` extension, as a module.
-    """
-    path = _repo_root() / 'nautilus' / 'gen_kube_devsuite'
-    loader = importlib.machinery.SourceFileLoader('gen_kube_devsuite', str(path))
-    spec = importlib.util.spec_from_loader('gen_kube_devsuite', loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
 
 
 def _write_mirror(directory, sizes):
@@ -88,7 +80,7 @@ def test_default_job(tmp_path, capsys):
         json.dumps({'datasets': {DATASET: {'duration': 60., 'disk': 3 * 2**20}}})
     )
     outfile = tmp_path / 'job.yaml'
-    status = _gen_kube_devsuite().main(
+    status = devsuite.main(
         ['Test-Job', str(outfile), '--check_mirror', str(check), shlex.join(SELECTION)]
     )
     assert status == 0, 'The generator should succeed'
@@ -152,7 +144,7 @@ def test_default_job(tmp_path, capsys):
 def test_options(tmp_path):
     outfile = tmp_path / 'job.yaml'
     # --storage with --skip_manifest_check needs no manifest
-    status = _gen_kube_devsuite().main([
+    status = devsuite.main([
         'job', str(outfile), '--check_mirror', str(tmp_path / 'missing'),
         '--skip_manifest_check', '--storage', '50,60', '--ncpu', '4', '--ram', '64',
         '--retries', '0', '--container', 'python3.11', '-w', '-v', '--coverage',
@@ -193,8 +185,7 @@ def test_options(tmp_path):
 def test_missing_raw_directory(tmp_path, capsys):
     check = _write_mirror(tmp_path / 'mirror', {'shane_kast_blue/830_3460_d46': GIB})
     outfile = tmp_path / 'job.yaml'
-    generator = _gen_kube_devsuite()
-    status = generator.main(
+    status = devsuite.main(
         ['job', str(outfile), '--check_mirror', str(check), shlex.join(SELECTION)]
     )
     assert status == 1, 'A raw directory missing from the mirror should stop the generator'
@@ -204,7 +195,7 @@ def test_missing_raw_directory(tmp_path, capsys):
         'The error should name the missing directory and how to write the YAML anyway'
     )
 
-    status = generator.main(
+    status = devsuite.main(
         ['job', str(outfile), '--check_mirror', str(check), '--skip_manifest_check',
          shlex.join(SELECTION)]
     )
@@ -227,14 +218,14 @@ def test_invalid_arguments(tmp_path, options, test_args):
     check = _write_mirror(tmp_path / 'mirror', {DATASET: GIB})
     outfile = tmp_path / 'job.yaml'
     argv = ['job', str(outfile), '--check_mirror', str(check), *options, shlex.join(test_args)]
-    status = _gen_kube_devsuite().main(argv)
+    status = devsuite.main(argv)
     assert status == 1, f'{argv} should stop the generator'
     assert not outfile.exists(), 'No YAML should be written'
 
 
 def test_unreadable_manifest(tmp_path, capsys):
     outfile = tmp_path / 'job.yaml'
-    status = _gen_kube_devsuite().main(
+    status = devsuite.main(
         ['job', str(outfile), '--check_mirror', str(tmp_path / 'missing'), shlex.join(SELECTION)]
     )
     assert status == 1, 'A manifest that can\'t be read should stop the generator'
@@ -251,7 +242,7 @@ def test_unreadable_manifest(tmp_path, capsys):
 ])
 def test_storage_request(sizes, threads, expected):
     assert schedule.CACHE_RESERVE == 20 * GIB, 'The expected values assume a 20 GiB reserve'
-    assert _gen_kube_devsuite().storage_request(sizes, threads) == expected, (
+    assert devsuite.storage_request(sizes, threads) == expected, (
         'The request should cover the 2 x threads largest footprints and the cache '
         'reserve, with 10% to spare, rounded up to 10 Gi'
     )
@@ -259,6 +250,111 @@ def test_storage_request(sizes, threads, expected):
 
 def test_upload_prefix():
     now = datetime.datetime(2026, 12, 17, 9, 5, 3, tzinfo=datetime.UTC)
-    assert _gen_kube_devsuite().upload_prefix('My-Job', now=now) == (
+    assert devsuite.upload_prefix('My-Job', now=now) == (
         's3://pypeit/Reports/my-job-20261217T090503Z'
     ), 'The prefix should be the lower-case job name and the UTC time'
+
+
+# --- pypeit_test kube mirror
+
+def test_mirror_job(tmp_path):
+    outfile = tmp_path / 'mirror.yaml'
+    assert mirror_job.main([str(outfile)]) == 0, 'The generator should succeed'
+    job = yaml.safe_load(outfile.read_text())
+    assert job['metadata']['name'] == 'pypeit-mirror-raw-data', 'The job name should be fixed'
+    assert job['spec']['ttlSecondsAfterFinished'] == 86400, (
+        'The finished job should be deleted after a day, freeing its name'
+    )
+    pod = job['spec']['template']['spec']
+    assert {v['name'] for v in pod['volumes'] if 'secret' in v} == {
+        'prp-s3-credentials', 'devsuite-rawdata'
+    }, 'The job should mount the S3 credentials and the Google Drive service account'
+    container = pod['containers'][0]
+    assert container['image'] == 'docker.io/library/python:3.12', (
+        'The default container should be Python 3.12'
+    )
+    resources = container['resources']
+    assert resources['limits'] == resources['requests'], (
+        'Nautilus allows limits of at most 1.2 times the requests; they should be equal'
+    )
+    script = container['args'][0]
+    assert ('git clone --branch develop --depth 1 https://github.com/pypeit/PypeIt-test.git'
+            in script), 'The job should clone the develop branch of PypeIt-test'
+    assert 'tools/mirror_raw_data mirror --check-public' in script, (
+        'The job should run the mirror and check that the files are public'
+    )
+    assert 's3://pypeit/Logs/pypeit-mirror-raw-data-' in script, (
+        'The job should upload its output'
+    )
+
+
+def test_mirror_job_options(tmp_path):
+    outfile = tmp_path / 'mirror.yaml'
+    mirror_job.main([
+        str(outfile), '--name', 'Test-Mirror', '--dev_fork', 'https://example.org/t.git', '-d',
+        'phase8', '--container', 'python3.11', '--ttl', '60', '--no_check_public', '--dry_run'
+    ])
+    job = yaml.safe_load(outfile.read_text())
+    assert job['metadata']['name'] == 'test-mirror', 'The name should be lower case'
+    assert job['spec']['ttlSecondsAfterFinished'] == 60, 'The TTL should be the one given'
+    container = job['spec']['template']['spec']['containers'][0]
+    assert container['image'] == 'docker.io/library/python:3.11', (
+        'The container should be the Python version given'
+    )
+    script = container['args'][0]
+    assert 'git clone --branch phase8 --depth 1 https://example.org/t.git' in script, (
+        'The job should clone the given fork and branch'
+    )
+    assert 'mirror_raw_data mirror --dry-run' in script and '--check-public' not in script, (
+        'The job should do a dry run without the public check'
+    )
+
+
+# --- pypeit_test kube
+
+def test_command_dispatch(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(devsuite, 'main', lambda argv: calls.append(('devsuite', argv)) or 3)
+    monkeypatch.setattr(mirror_job, 'main', lambda argv: calls.append(('mirror', argv)) or 4)
+    assert command.main(['devsuite', 'a', '-v']) == 3, (
+        'kube devsuite should return the generator\'s status'
+    )
+    assert command.main(['mirror', 'b.yaml']) == 4, (
+        'kube mirror should return the generator\'s status'
+    )
+    assert calls == [('devsuite', ['a', '-v']), ('mirror', ['b.yaml'])], (
+        'Each subcommand should receive the arguments that follow it'
+    )
+
+
+@pytest.mark.parametrize('argv, status', [([], 1), (['nosuch'], 1), (['-h'], 0)])
+def test_command_usage(argv, status, capsys):
+    assert command.main(argv) == status, f'kube {argv} should exit with {status}'
+    out, err = capsys.readouterr()
+    assert 'devsuite' in out + err and 'mirror' in out + err, (
+        'The usage should list the subcommands'
+    )
+    if status != 0:
+        assert 'ERROR' in err, 'A missing or unknown subcommand should be an error'
+
+
+def test_runner_dispatch(monkeypatch, fake_test_root):
+    received = []
+    monkeypatch.setattr(command, 'main', lambda argv: received.append(argv) or 0)
+    monkeypatch.setattr('sys.argv', ['pypeit_test', 'kube', 'mirror', 'x.yaml'])
+    assert runner.main() == 0, 'pypeit_test kube should return the subcommand\'s status'
+    assert received == [['mirror', 'x.yaml']], (
+        'pypeit_test kube should pass the arguments that follow it'
+    )
+
+
+def test_rclone_conf():
+    config = resources.files('pypeit_test.kube').joinpath('rclone.conf')
+    assert config.is_file(), 'rclone.conf should be in the pypeit_test.kube package'
+    text = config.read_text()
+    assert '[gdrive]' in text and '[s3]' in text, (
+        'rclone.conf should define the Google Drive and S3 remotes'
+    )
+    assert Path(str(config)) == _repo_root() / 'src' / 'pypeit_test' / 'kube' / 'rclone.conf', (
+        'tools/mirror_raw_data reads rclone.conf from the checkout\'s src directory'
+    )

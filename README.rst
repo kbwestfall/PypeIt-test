@@ -694,7 +694,7 @@ Running in Nautilus
 -------------------
 
 The test suite can be run in the `Nautilus cluster
-<https://docs.nationalresearchplatform.org/>`__.  ``nautilus/gen_kube_devsuite`` writes
+<https://docs.nationalresearchplatform.org/>`__.  ``pypeit_test kube devsuite`` writes
 the YAML of a Kubernetes job, which you submit with ``kubectl``.  The job installs
 PypeIt and PypeIt-test from git and runs the new engine with the cloud stages (see
 **Cloud stages** under `The new engine`_): each dataset's raw data is fetched from the
@@ -705,8 +705,7 @@ the results of a job that dies are not lost.
 
 .. code-block:: console
 
-    $ cd $PYPEIT_TST/nautilus
-    $ ./gen_kube_devsuite test-job-name test_job_file.yml -p pypeit_branch -d test_branch
+    $ pypeit_test kube devsuite test-job-name test_job_file.yml -p pypeit_branch -d test_branch
     $ kubectl -n pypeit create -f test_job_file.yml
 
 The first two arguments are the job's name (lower-case letters, digits, ``-`` and
@@ -717,7 +716,7 @@ mean something else to ``pypeit_test``:
 
 .. code-block:: console
 
-    $ ./gen_kube_devsuite kast-job kast_job.yml "reduce vet -i shane_kast_blue"
+    $ pypeit_test kube devsuite kast-job kast_job.yml "reduce vet -i shane_kast_blue"
 
 The main options are:
 
@@ -741,7 +740,7 @@ The main options are:
   default; see below).
 - ``-v``: pass ``-v`` to ``pypeit_test``.
 
-Run ``./gen_kube_devsuite -h`` for the rest.
+Run ``pypeit_test kube devsuite -h`` for the rest.
 
 **Before writing the YAML,** the generator expands the job's selection locally, as
 ``pypeit_test plan`` does, from the dataset files of your checkout, which should match
@@ -818,13 +817,11 @@ Nautilus, as a job that clones ``PypeIt-test`` and runs ``tools/mirror_raw_data
 mirror``.  The job syncs the Google Drive to the mirror, copying only the files
 whose contents changed, writes the manifest, and checks that every file can be
 read without credentials.  It uses the cluster's Google Drive service account and
-S3 credentials.  The job's YAML file, ``nautilus/mirror_raw_data.yaml``, is
-written by ``gen_kube_mirror`` and doesn't change between updates, so it can be
-submitted again as it is:
+S3 credentials.  ``pypeit_test kube mirror`` writes the job's YAML file:
 
 .. code-block:: console
 
-    $ cd $PYPEIT_TST/nautilus
+    $ pypeit_test kube mirror mirror_raw_data.yaml
     $ kubectl -n pypeit create -f mirror_raw_data.yaml
     $ kubectl -n pypeit logs -f job/pypeit-mirror-raw-data
 
@@ -834,20 +831,67 @@ the finished job after a day (``--ttl``), freeing its name for the next update;
 to update again sooner, delete it with ``kubectl -n pypeit delete job
 pypeit-mirror-raw-data``.
 
-Regenerate the YAML file only to change the ``PypeIt-test`` fork or branch the job
-clones, its container, or its options (see ``./gen_kube_mirror -h``).  For
-example, ``--dry_run`` only reports what the sync would change:
+The YAML file changes only with the ``PypeIt-test`` fork or branch the job clones,
+its container, or its options (see ``pypeit_test kube mirror -h``), so the same file
+can be submitted again for later updates.  For example, ``--dry_run`` only reports
+what the sync would change:
 
 .. code-block:: console
 
-    $ ./gen_kube_mirror mirror_raw_data_dry.yaml --dev_fork <PypeIt-test repository URL> -d develop --dry_run
+    $ pypeit_test kube mirror mirror_raw_data_dry.yaml --dev_fork <PypeIt-test repository URL> -d develop --dry_run
 
 The mirror can also be updated from your own machine, if your AWS credentials can
 write to the bucket: ``tools/mirror_raw_data mirror`` uses the remotes in
-``nautilus/rclone.conf``, so pass ``--source`` with your own Google Drive remote
-(and ``--config`` with an ``rclone`` configuration that defines it and an S3 remote
-like the one in ``nautilus/rclone.conf``).  That moves every changed file through
-your machine, so it suits small updates.
+``src/pypeit_test/kube/rclone.conf``, so pass ``--source`` with your own Google Drive
+remote (and ``--config`` with an ``rclone`` configuration that defines it and an S3
+remote like the one in ``src/pypeit_test/kube/rclone.conf``).  That moves every changed
+file through your machine, so it suits small updates.
+
+Nautilus administration
+-----------------------
+
+The jobs use two Kubernetes secrets in the ``pypeit`` namespace: ``prp-s3-credentials``
+(the S3 credentials, mounted as ``~/.aws/credentials``) and, for the mirror job only,
+``devsuite-rawdata`` (the Google Drive service account).  These steps are needed only
+to replace them or change who can write to the bucket.
+
+**The Google Drive service account.**  The mirror job reads the Google Drive through a
+service account, which the ``[gdrive]`` remote in ``src/pypeit_test/kube/rclone.conf``
+uses.  To create a new one:
+
+1. In the `Google Cloud console <https://console.cloud.google.com/>`__, select or create
+   the project (the current one is "PypeIt Devsuite", under ucolick.org).
+2. Under **IAM and Admin**, **Service Accounts**, create a service account; it needs no
+   roles.
+3. Under the account's **Keys**, add a new JSON key, which downloads a key file.  It
+   can't be downloaded again; if it is lost, create a new key.
+4. Store the key as the ``credentials`` of the ``devsuite-rawdata`` secret:
+
+   .. code-block:: console
+
+       $ kubectl -n pypeit create secret generic devsuite-rawdata --from-file=credentials=<key file>
+
+5. Share the Google Drive's ``RAW_DATA`` folder with the service account's e-mail
+   address (like ``devsuite@pypeit-devsuite.iam.gserviceaccount.com``).
+
+**Access to the bucket.**  The mirror's files are made publicly readable one by one as
+they are uploaded (``acl = public-read`` in the ``[s3]`` remote), so the bucket needs
+no public policy.  To see the bucket's grants and give another Nautilus user write
+access, keeping the existing grantees (the Nautilus user id may differ from the Matrix
+name):
+
+.. code-block:: console
+
+    $ aws --endpoint-url https://s3-west.nrp-nautilus.io s3api get-bucket-acl --bucket pypeit
+    $ aws --endpoint-url https://s3-west.nrp-nautilus.io s3api put-bucket-acl --bucket pypeit --grant-full-control id=<existing>,...,id=<new>
+
+To make a single file publicly readable:
+
+.. code-block:: console
+
+    $ aws --endpoint-url https://s3-west.nrp-nautilus.io s3api put-object-acl --bucket pypeit --key <key> --acl public-read
+
+It can then be read at ``https://s3-west.nrp-nautilus.io/pypeit/<key>``.
 
 Additional Options
 ------------------
@@ -884,7 +928,9 @@ Additional Options
                             plan, followed by test types, to show what the new
                             engine would run, without running it. Use timings to
                             compare a run's measured timings with the
-                            authoritative ones (see pypeit_test timings -h).
+                            authoritative ones (see pypeit_test timings -h). Use
+                            kube to write a Kubernetes job for Nautilus (see
+                            pypeit_test kube -h).
 
     options:
       -h, --help            show this help message and exit

@@ -34,9 +34,6 @@ DEIMOS_QL_TST
 QL_MASTERS/
 QL_CALIB/
 .idea/
-nautilus/yaml_files/*.yaml
-nautilus/*.yaml
-nautilus/Reports/*.report
 
 # Annyoing bits and pieces
 *.obslog

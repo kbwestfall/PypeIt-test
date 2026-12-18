@@ -740,7 +740,8 @@ def parser(options=None):
                              'Use plan, followed by test types, to show what the new engine '
                              'would run, without running it.  Use timings to compare a '
                              'run\'s measured timings with the authoritative ones (see '
-                             'pypeit_test timings -h).')
+                             'pypeit_test timings -h).  Use kube to write a Kubernetes job '
+                             'for Nautilus (see pypeit_test kube -h).')
     parser.add_argument('-o', '--outputdir', type=str, default='REDUX_OUT',
                         help='Output folder.')
     parser.add_argument('-i', '--instruments', type=str, nargs='+', 
@@ -989,6 +990,11 @@ def main():
         return engine.report_command(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == 'versions':
         return versions.main(sys.argv[2:])
+    # And pypeit_test kube, which writes the Nautilus jobs.  It is imported here because
+    # pypeit_test.kube.devsuite imports this module.
+    if len(sys.argv) > 1 and sys.argv[1] == 'kube':
+        from .kube import command
+        return command.main(sys.argv[2:])
 
     # ---------------------------------------------------------------------------
     # Parse command line arguments

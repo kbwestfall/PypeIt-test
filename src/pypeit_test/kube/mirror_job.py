@@ -1,6 +1,6 @@
-#!/usr/bin/env python3
 """
-Write the Kubernetes job that updates the S3 mirror of ``RAW_DATA`` on Nautilus.
+Write the Kubernetes job that updates the S3 mirror of ``RAW_DATA`` on Nautilus
+(``pypeit_test kube mirror``).
 
 The job clones ``PypeIt-test`` and runs ``tools/mirror_raw_data mirror``, which syncs
 ``RAW_DATA`` from Google Drive to ``s3://pypeit/RAW_DATA`` and writes the mirror's
@@ -10,28 +10,26 @@ uses the credentials the cluster already has: the Google Drive service account (
 output is also uploaded to ``s3://pypeit/Logs/<name>-<UTC time>.log``.
 
 The job's name is fixed, so that the same YAML file can be submitted again: Kubernetes
-deletes a finished job, and frees its name, after ``--ttl`` seconds.  The YAML only
-changes if the fork or branch of ``PypeIt-test``, the container, or the options change,
-so a generated copy is kept in this directory as ``mirror_raw_data.yaml``.  Submit it
-with::
+deletes a finished job, and frees its name, after ``--ttl`` seconds.  Write and submit
+it with::
 
+    pypeit_test kube mirror mirror_raw_data.yaml
     kubectl -n pypeit create -f mirror_raw_data.yaml
 """
 import argparse
 from pathlib import Path
-import sys
 
 import yaml
 
 
-def parse_args(argv=None):
+def parse_args(argv):
     """
     Parse the command-line arguments.
 
     Parameters
     ----------
-    argv : list of str, optional
-        The arguments; if None, ``sys.argv[1:]`` is used.
+    argv : list of str
+        The arguments that follow ``pypeit_test kube mirror``.
 
     Returns
     -------
@@ -39,7 +37,7 @@ def parse_args(argv=None):
         The parsed arguments.
     """
     parser = argparse.ArgumentParser(
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        prog='pypeit_test kube mirror', formatter_class=argparse.ArgumentDefaultsHelpFormatter,
         description='Write the Kubernetes job that syncs RAW_DATA from Google Drive to the '
                     'S3 mirror on Nautilus.'
     )
@@ -178,14 +176,14 @@ def job(args):
     }
 
 
-def main(argv=None):
+def main(argv):
     """
     Write the job's YAML file.
 
     Parameters
     ----------
-    argv : list of str, optional
-        The command-line arguments; if None, ``sys.argv[1:]`` is used.
+    argv : list of str
+        The arguments that follow ``pypeit_test kube mirror``.
 
     Returns
     -------
@@ -203,6 +201,3 @@ def main(argv=None):
           f'and the job is deleted {args.ttl} s after it finishes.')
     return 0
 
-
-if __name__ == '__main__':
-    sys.exit(main())
