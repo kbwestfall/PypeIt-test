@@ -142,7 +142,8 @@ def parse_args(argv=None):
         help='The arguments for pypeit_test: the test types and any selection, e.g. '
              '"reduce vet -i shane_kast_blue" (in quotes).'
     )
-    return parser.parse_args(argv)
+    # Unlike parse_args, parse_intermixed_args takes test_args after options on Python 3.11
+    return parser.parse_intermixed_args(argv)
 
 
 def parse_resource_list(arg_list, arg_type, arg_name):
