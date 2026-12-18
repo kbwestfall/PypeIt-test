@@ -255,7 +255,7 @@ class S3Destination(Destination):
     ``aws`` finds (in a Nautilus pod, the mounted ``prp-s3-credentials``).
 
     If the environment sets ``ENDPOINT_URL``, as the Nautilus pods do, it is passed to
-    ``aws`` as ``--endpoint-url``.
+    ``aws`` as ``--endpoint-url``; if it doesn't, a failure's message says how to set it.
 
     Parameters
     ----------
@@ -276,6 +276,37 @@ class S3Destination(Destination):
         """
         endpoint = os.environ.get('ENDPOINT_URL')
         return ['aws'] + ([] if endpoint is None else ['--endpoint-url', endpoint])
+
+    @staticmethod
+    def _failure(message, output):
+        """
+        Return the message of a failed ``aws`` command.
+
+        If no endpoint is set in the environment (``ENDPOINT_URL``, or ``aws``'s own
+        ``AWS_ENDPOINT_URL``), ``aws`` uses Amazon's, unless an ``aws`` profile sets
+        one, and rejects credentials for the Nautilus bucket; the message then says how
+        to set the endpoint.
+
+        Parameters
+        ----------
+        message : str
+            What failed.
+        output : str
+            The command's output.
+
+        Returns
+        -------
+        str
+            The message.
+        """
+        text = f'{message}: {output.strip()}'
+        if os.environ.get('ENDPOINT_URL') is None and os.environ.get('AWS_ENDPOINT_URL') is None:
+            text += (
+                '\nENDPOINT_URL is not set, so aws used its default endpoint (unless an aws '
+                'profile sets one).  For the Nautilus bucket, run:\n'
+                '    export ENDPOINT_URL=https://s3-west.nrp-nautilus.io'
+            )
+        return text
 
     def command(self, local, key):
         """
@@ -329,7 +360,7 @@ class S3Destination(Destination):
             raise TransportError(f'Could not run aws to read {self.prefix}: {e}') from e
         if result.returncode != 0:
             raise TransportError(
-                f'Could not read the results in {self.prefix}: {result.stdout.strip()}'
+                self._failure(f'Could not read the results in {self.prefix}', result.stdout)
             )
         return scratch
 
@@ -346,7 +377,7 @@ class S3Destination(Destination):
             raise TransportError(f'Could not run aws to upload {local}: {e}') from e
         if result.returncode != 0:
             raise TransportError(
-                f'Could not upload {local} to {self.prefix}/{key}: {result.stdout.strip()}'
+                self._failure(f'Could not upload {local} to {self.prefix}/{key}', result.stdout)
             )
 
 

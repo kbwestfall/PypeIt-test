@@ -12,6 +12,7 @@ import hashlib
 import http.server
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -194,12 +195,16 @@ def test_s3_destination(tmp_path, monkeypatch, aws_stub):
         'ENDPOINT_URL should be passed to aws when it is set'
     )
     monkeypatch.setenv('AWS_STUB_FAIL', '1')
-    with pytest.raises(transport.TransportError, match='access denied'):
+    with pytest.raises(transport.TransportError, match='access denied') as error:
         destination.upload(local, 'f.log')
+    assert 'export ENDPOINT_URL' not in str(error.value), (
+        'with ENDPOINT_URL set, a failure should not suggest setting it'
+    )
 
 
 def test_s3_download_results(tmp_path, monkeypatch, aws_stub):
     monkeypatch.delenv('ENDPOINT_URL', raising=False)
+    monkeypatch.delenv('AWS_ENDPOINT_URL', raising=False)
     destination = transport.S3Destination('s3://pypeit/Reports/run/')
     scratch = tmp_path / 'scratch'
     assert destination.download_results(scratch) == scratch, (
@@ -214,8 +219,17 @@ def test_s3_download_results(tmp_path, monkeypatch, aws_stub):
         '--exclude', '*', '--include', 'run.json', '--include', '*result.json'
     ], 'only the result records should be downloaded'
     monkeypatch.setenv('AWS_STUB_FAIL', '1')
-    with pytest.raises(transport.TransportError, match='access denied'):
+    with pytest.raises(transport.TransportError, match='access denied') as error:
         destination.download_results(scratch)
+    assert 'export ENDPOINT_URL=https://s3-west.nrp-nautilus.io' in str(error.value), (
+        'without an endpoint, a failure should say how to set the Nautilus endpoint'
+    )
+    monkeypatch.setenv('AWS_ENDPOINT_URL', 'https://s3.example.org')
+    with pytest.raises(transport.TransportError) as error:
+        destination.download_results(scratch)
+    assert 'export ENDPOINT_URL' not in str(error.value), (
+        'with aws\'s own AWS_ENDPOINT_URL set, a failure should not suggest ENDPOINT_URL'
+    )
 
 
 def test_local_download_results(tmp_path):
@@ -709,3 +723,56 @@ def test_record_differences():
     assert len(differences) == 3, 'the test types and the added and dropped datasets differ'
     assert 'datasets added: inst/c' in differences, 'the added dataset should be named'
     assert 'datasets dropped: inst/b' in differences, 'the dropped dataset should be named'
+
+
+def test_record_differences_commit():
+    previous = {
+        'test_types': ['reduce'], 'datasets': ['inst/a'],
+        'pypeit_test': {'commit': 'aaa', 'modified': False}
+    }
+    assert results.record_differences(
+        previous, ['reduce'], ['inst/a'], revision={'commit': 'aaa', 'modified': True}
+    ) == [], 'the same commit should not differ'
+    assert results.record_differences(
+        previous, ['reduce'], ['inst/a'], revision={'commit': 'bbb', 'modified': False}
+    ) == ['PypeIt-test was at commit aaa; now bbb'], 'a different commit should be named'
+    assert results.record_differences(previous, ['reduce'], ['inst/a']) == [], (
+        'an unknown commit should not be compared'
+    )
+
+
+def _git(directory, *args):
+    """
+    Run git in a directory, with an identity for commits.
+    """
+    subprocess.run(
+        ['git', '-C', str(directory), '-c', 'user.name=Test', '-c', 'user.email=t@example.org',
+         *args], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+
+
+def test_source_revision(tmp_path):
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    assert results.source_revision(repo) is None, 'a directory outside git has no commit'
+    _git(repo, 'init', '-q')
+    _write(repo / 'a.txt', 'a')
+    _git(repo, 'add', 'a.txt')
+    _git(repo, 'commit', '-q', '-m', 'first')
+    head = subprocess.run(
+        ['git', '-C', str(repo), 'rev-parse', 'HEAD'], stdout=subprocess.PIPE, text=True,
+        check=True
+    ).stdout.strip()
+    _write(repo / 'untracked.txt', 'u')
+    assert results.source_revision(repo) == {'commit': head, 'modified': False}, (
+        'a clean checkout should give its commit; untracked files are not changes'
+    )
+    _write(repo / 'a.txt', 'changed')
+    assert results.source_revision(repo) == {'commit': head, 'modified': True}, (
+        'a changed tracked file should be reported'
+    )
+    record = results.run_record(
+        ['pypeit_test'], ['reduce'], [], [], 1, datetime.datetime(2026, 12, 18),
+        revision=results.source_revision(repo)
+    )
+    assert record['pypeit_test']['commit'] == head, 'run.json should record the commit'
