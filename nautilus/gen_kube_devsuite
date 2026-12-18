@@ -314,8 +314,9 @@ def job_script(args, threads, prefix, budget):
         'apt-get -y update && apt-get -y install git awscli build-essential qtbase5-dev '
         '|| exit 1',
         'cd /tmp',
-        f'git clone --branch {args.pypeit_branch} --depth 1 {args.pypeit_fork} PypeIt '
-        '|| exit 1',
+        # PypeIt's version comes from its git tags, which a shallow clone lacks
+        f'git clone --branch {args.pypeit_branch} --filter=blob:none {args.pypeit_fork} '
+        'PypeIt || exit 1',
         'cd PypeIt',
         *install,
         'cd /tmp',

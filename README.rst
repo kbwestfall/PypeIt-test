@@ -485,6 +485,14 @@ run's output directory, or its uploaded or downloaded results), crediting each r
 to the dataset directory it is in; its exit status is 2 if the datasets didn't all run
 with the same software.
 
+The run also records the commit of the PypeIt-test checkout (``PYPEIT_TST``) it ran
+from, and whether its tracked files had uncommitted changes, in ``run.json`` and each
+dataset's ``result.json``.  The report's summary gives it as ``PypeIt-test: commit
+<hash>``, followed by ``(with uncommitted changes)`` if there were any.  If the
+datasets ran with different commits, which can happen when a resumed run's checkout
+has changed, the summary lists each commit and its number of datasets, and ``--resume``
+logs a warning.
+
 **Options.**  The new engine accepts the same options as the old one, except
 ``-p/--prep_only`` (use ``plan`` to see what would run, or ``--steps pypeit_setup`` to
 run only ``pypeit_setup``) and ``--debug`` (use ``-i shane_kast_blue``).  ``-q`` shows

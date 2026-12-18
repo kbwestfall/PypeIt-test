@@ -20,6 +20,7 @@ import pytest
 from pypeit_test import cloud
 from pypeit_test import config
 from pypeit_test import engine
+from pypeit_test import results
 from pypeit_test import runner
 from pypeit_test import steps
 from pypeit_test import timings
@@ -1155,6 +1156,57 @@ def test_fetch_without_a_manifest(suite, monkeypatch):
     )
     assert status == 1, 'a run whose mirror has no manifest should not start'
     assert _recorded(suite) == [], 'nothing should run'
+
+
+def test_revision_recorded(suite, monkeypatch):
+    revision = {'commit': 'a' * 40, 'modified': False}
+    monkeypatch.setattr(results, 'source_revision', lambda directory: revision)
+    up = suite['out'].parent / 'up'
+    status = _run(
+        monkeypatch, 'reduce', '--engine', 'new', '-o', suite['out'], '-s', 'inst_a/setup1',
+        '--upload', up
+    )
+    assert status == 0, 'the run should pass'
+    assert json.loads((up / 'run.json').read_text())['pypeit_test'] == revision, (
+        'run.json should record the PypeIt-test commit'
+    )
+    record = json.loads((up / 'inst_a' / 'setup1' / 'result.json').read_text())
+    assert record['pypeit_test'] == revision, 'result.json should record the commit'
+    report = (up / 'pypeit_test_results.txt').read_text()
+    assert f'PypeIt-test: commit {"a" * 40}\n' in report, 'the report should give the commit'
+    rebuilt = suite['out'].parent / 'rebuilt.txt'
+    assert _run(monkeypatch, 'report', '--from', up, '-r', rebuilt) == 0, (
+        'the report should be rebuilt'
+    )
+    assert f'PypeIt-test: commit {"a" * 40}\n' in rebuilt.read_text(), (
+        'the rebuilt report should give the commit'
+    )
+
+
+def test_revision_lines():
+    def result(name, revision):
+        return engine.DatasetResult(name=name, pypeit_test=revision)
+
+    clean = {'commit': 'aaa', 'modified': False}
+    changed = {'commit': 'bbb', 'modified': True}
+    assert engine.revision_lines([result('x', clean), result('y', clean)]) == [
+        'PypeIt-test: commit aaa'
+    ], 'one commit should be one line'
+    assert engine.revision_lines([result('x', changed)]) == [
+        'PypeIt-test: commit bbb (with uncommitted changes)'
+    ], 'uncommitted changes should be stated'
+    assert engine.revision_lines([result('x', clean), result('y', changed),
+                                  result('z', clean)]) == [
+        'PypeIt-test: 2 commits; the datasets ran with different versions:',
+        '    commit aaa: 2 dataset(s)',
+        '    commit bbb (with uncommitted changes): 1 dataset(s)'
+    ], 'different commits should each be listed with their datasets'
+    assert engine.revision_lines([result('x', None)], run_revision=clean) == [
+        'PypeIt-test: commit aaa'
+    ], 'without dataset commits, the run\'s commit should be used'
+    assert engine.revision_lines([]) == [
+        'PypeIt-test: commit unknown (not a git checkout)'
+    ], 'an unknown commit should be stated'
 
 
 def test_cloud_run_uploads_coverage(suite, monkeypatch):

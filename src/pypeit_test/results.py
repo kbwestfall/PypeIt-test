@@ -6,7 +6,8 @@ A run writes three kinds of record, as JSON, in its output directory:
 
 - ``run.json``, when it starts: the command line, the test types, the datasets planned
   (in the order they run), the global pytest runs, the number of parallel jobs, the
-  PypeIt version, and the start of the run and of each attempt;
+  PypeIt version, the PypeIt-test commit (see :func:`source_revision`), and the start of
+  the run and of each attempt;
 - ``<instrument>/<setup>/result.json``, when a dataset's job finishes: its full result
   (see :meth:`pypeit_test.engine.DatasetResult.to_dict`);
 - ``<name>.result.json``, when a global pytest run (e.g. ``pypeit_tests``) finishes.
@@ -20,6 +21,7 @@ complete.  A dataset without one, or with only some of its files, is rerun by
 import datetime
 import json
 from pathlib import Path
+import subprocess
 
 import pypeit
 from pypeit import log
@@ -89,7 +91,44 @@ def read_records(directory):
     return run, datasets, global_runs
 
 
-def run_record(command, types, datasets, global_runs, threads, start, previous=None):
+def source_revision(directory):
+    """
+    Return the git commit of a PypeIt-test checkout.
+
+    Parameters
+    ----------
+    directory : str or pathlib.Path
+        The checkout (normally ``PYPEIT_TST``).
+
+    Returns
+    -------
+    dict or None
+        ``commit``, the full hash of ``HEAD``, and ``modified``, whether tracked files
+        have uncommitted changes (None if that can't be determined); None if the
+        directory isn't in a git checkout or ``git`` can't be run.
+    """
+    try:
+        head = subprocess.run(
+            ['git', '-C', str(directory), 'rev-parse', 'HEAD'], stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, text=True
+        )
+        if head.returncode != 0:
+            return None
+        status = subprocess.run(
+            ['git', '-C', str(directory), 'status', '--porcelain', '--untracked-files=no'],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+        )
+    except OSError:
+        return None
+    return {
+        'commit': head.stdout.strip(),
+        'modified': None if status.returncode != 0 else len(status.stdout.strip()) > 0
+    }
+
+
+def run_record(
+    command, types, datasets, global_runs, threads, start, previous=None, revision=None
+):
     """
     Return the record of a run, ``run.json``.
 
@@ -110,6 +149,8 @@ def run_record(command, types, datasets, global_runs, threads, start, previous=N
     previous : dict, optional
         The record of an earlier attempt of the same run.  The run keeps its start, and
         this attempt is added to its attempts.
+    revision : dict, optional
+        This attempt's PypeIt-test commit (see :func:`source_revision`).
 
     Returns
     -------
@@ -121,13 +162,13 @@ def run_record(command, types, datasets, global_runs, threads, start, previous=N
     return {
         'command': list(command), 'test_types': list(types), 'datasets': list(datasets),
         'global_pytest': list(global_runs), 'threads': threads,
-        'pypeit_version': pypeit.__version__,
+        'pypeit_version': pypeit.__version__, 'pypeit_test': revision,
         'start': attempts[0] if previous is None else previous.get('start', attempts[0]),
         'attempts': attempts
     }
 
 
-def record_differences(previous, types, datasets):
+def record_differences(previous, types, datasets, revision=None):
     """
     Compare the record of an earlier attempt with the run being resumed.
 
@@ -139,11 +180,14 @@ def record_differences(previous, types, datasets):
         This attempt's test types.
     datasets : list of str
         The names of the datasets this attempt plans.
+    revision : dict, optional
+        This attempt's PypeIt-test commit (see :func:`source_revision`).
 
     Returns
     -------
     list of str
-        What differs; empty if nothing does.
+        What differs; empty if nothing does.  The commits are compared only if both
+        are known.
     """
     differences = []
     if previous.get('test_types') != list(types):
@@ -157,6 +201,11 @@ def record_differences(previous, types, datasets):
         differences.append(f'datasets added: {", ".join(sorted(now - before))}')
     if len(before - now) > 0:
         differences.append(f'datasets dropped: {", ".join(sorted(before - now))}')
+    earlier = previous.get('pypeit_test')
+    if earlier is not None and revision is not None and earlier['commit'] != revision['commit']:
+        differences.append(
+            f'PypeIt-test was at commit {earlier["commit"]}; now {revision["commit"]}'
+        )
     return differences
 
 

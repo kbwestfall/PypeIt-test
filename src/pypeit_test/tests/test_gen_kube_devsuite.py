@@ -176,8 +176,9 @@ def test_options(tmp_path):
     assert 'git clone --branch phase8 --depth 1 https://example.org/t.git PypeIt-test' in (
         script
     ), 'The PypeIt-test fork and branch given should be cloned'
-    assert 'git clone --branch feature --depth 1' in script, (
-        'The PypeIt branch given should be cloned'
+    assert 'git clone --branch feature --filter=blob:none' in script, (
+        'The PypeIt branch given should be cloned with its history and tags, from which '
+        'PypeIt takes its version'
     )
     assert 'python -m build --sdist --wheel' in script, 'With -w, PypeIt is built as a wheel'
     assert 'pip install -e ".[dev]"' not in script, 'With -w, PypeIt is not installed editable'

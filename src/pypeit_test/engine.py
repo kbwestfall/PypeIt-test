@@ -802,6 +802,9 @@ class DatasetResult:
         The software environments the dataset's PypeIt scripts recorded: its
         ``versions.json`` and ``environment.json`` summaries (see
         :mod:`pypeit_test.versions`).
+    pypeit_test : dict, optional
+        The PypeIt-test commit the job ran with (see
+        :func:`pypeit_test.results.source_revision`).
     """
     plan: TestPlan | None = None
     steps: list = dataclasses.field(default_factory=list)
@@ -818,6 +821,7 @@ class DatasetResult:
     earlier: bool = False
     versions: dict | None = None
     environment: dict | None = None
+    pypeit_test: dict | None = None
 
     def __post_init__(self):
         if self.plan is not None:
@@ -848,8 +852,8 @@ class DatasetResult:
             'unit': None if self.unit is None else self.unit.to_dict(),
             'vet': None if self.vet is None else self.vet.to_dict(),
             'errors': list(self.errors), 'notes': list(self.notes), 'disk': self.disk,
-            'pypeit_version': pypeit.__version__, 'versions': self.versions,
-            'environment': self.environment
+            'pypeit_version': pypeit.__version__, 'pypeit_test': self.pypeit_test,
+            'versions': self.versions, 'environment': self.environment
         }
 
     @classmethod
@@ -878,7 +882,7 @@ class DatasetResult:
             development_test=data.get('development_test', True),
             complete=data.get('complete', False), raw_dir=data.get('raw_dir', ''),
             workdir=data.get('workdir', ''), earlier=earlier, versions=data.get('versions'),
-            environment=data.get('environment')
+            environment=data.get('environment'), pypeit_test=data.get('pypeit_test')
         )
 
     def num_failed(self):
@@ -1346,6 +1350,8 @@ class RunResult:
         rebuilt from a run's records (``pypeit_test report --from``).
     versions_lines : list of str, optional
         The summary of the software environments the datasets ran with.
+    revision_lines : list of str, optional
+        The PypeIt-test commits the datasets ran with (see :func:`revision_lines`).
     """
     datasets: list
     pytest: list
@@ -1357,6 +1363,7 @@ class RunResult:
     attempts: list = dataclasses.field(default_factory=list)
     unfinished: list = dataclasses.field(default_factory=list)
     versions_lines: list = dataclasses.field(default_factory=list)
+    revision_lines: list = dataclasses.field(default_factory=list)
 
     def num_failed(self):
         """
@@ -1448,7 +1455,7 @@ class RunResult:
             )
         disk = sum(r.disk for r in self.datasets if r.disk is not None)
         lines.append(f'Total disk usage: {disk / 2**20:.3f} GiB')
-        lines += self.versions_lines
+        lines += self.revision_lines + self.versions_lines
         lines += [''] + self.timings_lines
         if self.coverage_file is not None:
             lines += ['', 'Coverage:'] + _tail(self.coverage_file, 1)
@@ -1720,6 +1727,9 @@ def report_command(options=None):
         )
     )
     run_result.versions_lines = versions.summary_lines(run_versions(datasets)[0])
+    run_result.revision_lines = revision_lines(
+        datasets, run_revision=run_info.get('pypeit_test')
+    )
     registered, _ = config.load_datasets()
     run_result.timings_lines = timings_summary(
         datasets, timings.load(timings.authoritative_file()),
@@ -1796,6 +1806,48 @@ def record_versions(result):
         )
 
 
+def _revision_label(revision):
+    """
+    Describe a PypeIt-test commit (see :func:`pypeit_test.results.source_revision`).
+    """
+    if revision is None:
+        return 'commit unknown (not a git checkout)'
+    modified = ' (with uncommitted changes)' if revision.get('modified') is True else ''
+    return f'commit {revision["commit"]}{modified}'
+
+
+def revision_lines(datasets, run_revision=None):
+    """
+    Summarize the PypeIt-test commits a run's datasets ran with, for the report.
+
+    Parameters
+    ----------
+    datasets : list of DatasetResult
+        The datasets' results.
+    run_revision : dict, optional
+        The run's own commit (see :func:`pypeit_test.results.source_revision`), used
+        if no dataset recorded one.
+
+    Returns
+    -------
+    list of str
+        One line for a single commit; for several (a resumed run whose attempts ran
+        different commits), a line saying so, then each commit and its number of
+        datasets.
+    """
+    seen = {}
+    for result in datasets:
+        if result.pypeit_test is not None:
+            seen.setdefault(_revision_label(result.pypeit_test), []).append(result.name)
+    if len(seen) == 0:
+        return [f'PypeIt-test: {_revision_label(run_revision)}']
+    if len(seen) == 1:
+        return [f'PypeIt-test: {next(iter(seen))}']
+    return [f'PypeIt-test: {len(seen)} commits; the datasets ran with different versions:'] + [
+        f'    {label}: {len(names)} dataset(s)' for label, names in sorted(seen.items())
+    ]
+
+
 def run_versions(datasets):
     """
     Merge the datasets' software environments into the run's summaries.
@@ -1855,6 +1907,7 @@ def _run_job(reporter, reuse, show_warnings, selected, plan, dependencies):
         log.error(f'{plan.name}: exception in the job:\n{traceback.format_exc()}')
         result = DatasetResult(plan=plan, errors=[f'Exception: {traceback.format_exc()}'])
     record_versions(result)
+    result.pypeit_test = results.source_revision(paths.root_dir())
     write_dataset_record(result)
     return result
 
@@ -1873,6 +1926,7 @@ def _stop_job(reporter, plan, errors):
         result.steps.append(step_result)
         reporter.step_done(plan, step_result)
     log.error(f'{plan.name}: the job could not start:\n    ' + '\n    '.join(errors))
+    result.pypeit_test = results.source_revision(paths.root_dir())
     write_dataset_record(result)
     return result
 
@@ -2032,7 +2086,7 @@ def read_destination_records(destination):
         return results.read_records(destination.download_results(Path(tmp)))
 
 
-def resume_plans(plans, previous_run, finished, types):
+def resume_plans(plans, previous_run, finished, types, revision=None):
     """
     Choose the plans a resumed run reruns, and rebuild the results of the others.
 
@@ -2049,6 +2103,10 @@ def resume_plans(plans, previous_run, finished, types):
         The earlier attempt's dataset results, keyed by name.
     types : list of str
         The test types.
+    revision : dict, optional
+        This attempt's PypeIt-test commit (see
+        :func:`pypeit_test.results.source_revision`); a change from the earlier attempt
+        is logged.
 
     Returns
     -------
@@ -2062,7 +2120,9 @@ def resume_plans(plans, previous_run, finished, types):
         log.info('--resume: no earlier attempt found; running every dataset')
         return plans, []
     if previous_run is not None:
-        differences = results.record_differences(previous_run, types, names)
+        differences = results.record_differences(
+            previous_run, types, names, revision=revision
+        )
         if len(differences) > 0:
             log.warning(
                 'This attempt differs from the earlier one being resumed:\n    '
@@ -2153,6 +2213,7 @@ def run(pargs):
         could not run), capped at 255; 1 if the run could not start.
     """
     start = datetime.datetime.now()
+    revision = results.source_revision(paths.root_dir())
     outputdir = Path(pargs.outputdir).absolute()
     outputdir.mkdir(parents=True, exist_ok=True)
     log_file = init_logging(outputdir, quiet=pargs.quiet, verbose=pargs.verbose)
@@ -2207,12 +2268,15 @@ def run(pargs):
             log.error(str(e))
             return 1
         all_names = [plan.dataset.name for plan in plans]
-        plans, earlier = resume_plans(plans, previous_run, finished, types)
+        plans, earlier = resume_plans(
+            plans, previous_run, finished, types, revision=revision
+        )
     else:
         all_names = [plan.dataset.name for plan in plans]
 
     record = results.run_record(
-        sys.argv, types, all_names, global_names, pargs.threads, start, previous=previous_run
+        sys.argv, types, all_names, global_names, pargs.threads, start, previous=previous_run,
+        revision=revision
     )
     results.write_record(outputdir / 'run.json', record)
     upload_errors = []
@@ -2277,6 +2341,7 @@ def run(pargs):
     run_versions_summary, run_environment = run_versions(run_result.datasets)
     versions_files = versions.write(outputdir, run_versions_summary, run_environment)
     run_result.versions_lines = versions.summary_lines(run_versions_summary)
+    run_result.revision_lines = revision_lines(run_result.datasets, run_revision=revision)
     updated_file = outputdir / 'timings.json'
     run_result.timings_lines = timings_summary(
         run_result.datasets, reference, [d.name for d in registered if d.development_test],
