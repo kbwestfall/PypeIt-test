@@ -816,18 +816,26 @@ def test_dataset_outside_development_tests(suite, monkeypatch):
 
 
 @pytest.mark.parametrize('args, message', [
-    (['reduce', '--steps', 'reduce'], '--steps requires --engine new'),
-    (['reduce', '--engine', 'new', '-p'], '--prep_only is not supported by the new engine'),
-    (['reduce', '--fetch'], '--fetch requires --engine new'),
-    (['reduce', '--upload', 'up'], '--upload requires --engine new'),
+    (['reduce', '--engine', 'old', '--steps', 'reduce'], '--steps requires --engine new'),
+    (['reduce', '-p'], '--prep_only is not supported by the new engine'),
+    (['reduce', '--debug'], 'or --engine old'),
+    (['reduce', '--engine', 'old', '--fetch'], '--fetch requires --engine new'),
+    (['reduce', '--engine', 'old', '--upload', 'up'], '--upload requires --engine new'),
     (['reduce', '--engine', 'new', '--cloud'], '--cloud requires --upload'),
     (['reduce', '--engine', 'new', '--disk-budget', '0'], '--disk-budget must be positive'),
-    (['reduce', '--resume'], '--resume requires --engine new'),
+    (['reduce', '--engine', 'old', '--resume'], '--resume requires --engine new'),
     (['reduce', '--engine', 'new', '--resume'], '--resume requires --upload'),
 ])
 def test_engine_options(suite, monkeypatch, capsys, args, message):
     assert _run(monkeypatch, *args) == 1, 'the wrong options for the engine should fail'
     assert message in capsys.readouterr().err, 'the error should name the option'
+
+
+def test_default_engine(suite):
+    assert runner.parser(['reduce']).engine == 'new', 'the new engine should be the default'
+    assert runner.parser(['reduce', '--engine', 'old']).engine == 'old', (
+        'the old engine should still be selectable'
+    )
 
 
 # ---------------------------------------------------------------------------------------

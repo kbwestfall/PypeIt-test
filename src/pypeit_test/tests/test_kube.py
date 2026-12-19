@@ -122,7 +122,9 @@ def test_default_job(tmp_path, capsys):
     assert command[1:4] == SELECTION, 'The selection should be passed to pypeit_test'
     for flag in ['--cloud', '--resume']:
         assert flag in command, f'The run should use {flag}'
-    assert _option(command, '--engine') == 'new', 'The run should use the new engine'
+    assert '--engine' not in command, (
+        'The run should use the default engine, so the job survives the removal of --engine'
+    )
     assert _option(command, '-t') == '8', 'The CPU request should set the parallel jobs'
     assert _option(command, '--mirror') == (
         'http://rook-ceph-rgw-nautiluss3.rook/pypeit/RAW_DATA'

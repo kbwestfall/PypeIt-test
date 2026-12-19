@@ -174,12 +174,12 @@ def test_main_with_missing_file_failures(monkeypatch, tmp_path):
         monkeypatch.setattr(subprocess, "run", mock_run)
 
         # Test failure to generate pypeit file
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '1',
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '1',
                                           '-i', 'shane_kast_blue', '-s', '600_4310_d55', 'reduce'])
         assert test_main.main() == 1
 
         # Test missing input for sensfunc
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '1',
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '1',
                                           '-i', 'gemini_gnirs', '-s', '32_SB_SXD', 'reduce'])
         assert test_main.main() == 1
 
@@ -188,7 +188,7 @@ def test_main_with_missing_file_failures(monkeypatch, tmp_path):
                          'gemini_gnirs/32_SB_SXD/Science/spec1d_cN20170331S0206-HIP62745_GNIRS_2017Mar31T083351.682.fits']
         create_dummy_files(tmp_path, missing_files)
 
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '1',
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '1',
                                           '-i', 'gemini_gnirs', '-s', '32_SB_SXD', 'reduce'])
         os.chdir(tmp_path)
         assert test_main.main() == 1
@@ -231,7 +231,7 @@ def test_main_with_build_command_failure(monkeypatch, tmp_path):
             raise RuntimeError("Unit testing Exception")
 
         monkeypatch.setattr(PypeItReduceTest, "build_command_line", mock_build_command_line)
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '4', '-v',
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '4', '-v',
                                           '-i', 'gemini_gnirs', 'reduce'])
 
         assert test_main.main() == 2
@@ -250,7 +250,7 @@ def test_main_with_test_failure(monkeypatch, tmp_path):
         monkeypatch.setattr(subprocess, "Popen", mock_failure_popen)
         monkeypatch.setattr(subprocess, "run", mock_run)
 
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '4', '-v', 'reduce', '-i', 'shane_kast_blue'])
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '4', '-v', 'reduce', '-i', 'shane_kast_blue'])
         assert test_main.main() == 3
 
 
@@ -275,7 +275,7 @@ def test_main_develop_without_failures(monkeypatch, tmp_path):
     with monkeypatch.context() as m:
         monkeypatch.setattr(subprocess, "Popen", mock_popen)
         monkeypatch.setattr(subprocess, "run", mock_run)
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '4', 'all'])
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '4', 'all'])
 
         missing_files = ['gemini_gmos/GS_HAM_R400_860/Science/spec1d_S20181219S0316-GD71_GMOS-S_1864May27T230832.356.fits',
                          'gemini_gmos/GS_HAM_R400_860/Science/spec1d_S20180903S0137-J0252-0503_GMOS-S_18640527T160719.968.txt',
@@ -317,7 +317,7 @@ def test_main_debug_with_verbose_and_report(monkeypatch, tmp_path):
 
         # This will include a failure and skipped tests as well as passed tests
         report_path = tmp_path / 'test_output.txt'
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '4', '--debug',
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '4', '--debug',
                                           '-v', '-r', str(report_path), 'reduce', 'after', 'ql'])
         assert test_main.main() == 1
         # Verify the report exists and contains data
@@ -368,7 +368,7 @@ def test_main_debug_priority_list(monkeypatch, tmp_path, capsys):
                              'shane_kast_blue/600_4310_d55/shane_kast_blue_A/Science/spec1d_b24-Feige66_KASTb_2015May20T041246.960.fits']
             create_dummy_files(tmp_path, missing_files)
 
-            monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '--debug',
+            monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '--debug',
                                               '-v', 'reduce', 'after', 'ql'])
             assert test_main.main() == 0
 
@@ -412,7 +412,7 @@ def test_main_with_quiet(monkeypatch, tmp_path, capsys):
 
 
         # This will include a failure and skipped tests as well as passed tests
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '4', '--debug',
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '4', '--debug',
                                           '-q', 'all'])
         assert test_main.main() == 1
 
@@ -440,20 +440,20 @@ def test_main_in_steps(monkeypatch, tmp_path):
                          'shane_kast_blue/600_4310_d55/shane_kast_blue_A/Science/spec1d_b24-Feige66_KASTb_2015May20T041246.960.fits']
         create_dummy_files(tmp_path, missing_files)
 
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '4',
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '4',
                                           '-i', 'shane_kast_blue', '--prep_only', 'reduce'])
         assert test_main.main() == 0
         assert (tmp_path / "shane_kast_blue" / "452_3306_d57" / "shane_kast_blue_452_3306_d57.pypeit").exists()
 
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '4',
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '4',
                                           '-i', 'shane_kast_blue', '-s', '600_4310_d55', 'reduce'])
         assert test_main.main() == 0
 
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '4',
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '4',
                                           '-i', 'shane_kast_blue', '-s', '600_4310_d55', 'afterburn'])
         assert test_main.main() == 0
 
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-t', '4',
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-t', '4',
                                           '-i', 'shane_kast_blue', '-s', '600_4310_d55', 'ql'])
         assert test_main.main() == 0
 
@@ -467,7 +467,7 @@ def test_quick_look_build_calib_failure(monkeypatch, tmp_path):
     with monkeypatch.context() as m:
         monkeypatch.setattr(subprocess, "Popen", mock_popen)
         monkeypatch.setattr(subprocess, "run", mock_failed_run)
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-i', 'keck_nires', 'reduce', 'ql'])
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-i', 'keck_nires', 'reduce', 'ql'])
 
         assert test_main.main() == 1
 
@@ -475,7 +475,7 @@ def test_quick_look_build_calib_failure(monkeypatch, tmp_path):
     with monkeypatch.context() as m:
         monkeypatch.setattr(subprocess, "Popen", mock_popen)
         monkeypatch.setattr(subprocess, "run", mock_raises_run)
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-i', 'keck_nires', 'reduce', 'ql'])
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-i', 'keck_nires', 'reduce', 'ql'])
 
         assert test_main.main() == 1
 
@@ -490,7 +490,7 @@ def test_quick_look_calib_env(monkeypatch, tmp_path):
         monkeypatch.setattr(subprocess, "Popen", mock_popen)
         monkeypatch.setattr(subprocess, "run", mock_run)
         monkeypatch.delenv('NIRES_CALIB', raising=False)
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-i', 'keck_nires', 'reduce', 'ql'])
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-i', 'keck_nires', 'reduce', 'ql'])
 
         assert test_main.main() == 0
 
@@ -499,6 +499,6 @@ def test_quick_look_calib_env(monkeypatch, tmp_path):
         monkeypatch.setattr(subprocess, "Popen", mock_popen)
         monkeypatch.setattr(subprocess, "run", mock_run)
         monkeypatch.setenv('NIRES_CALIB', str(tmp_path))
-        monkeypatch.setattr(sys, "argv", ['pypeit_test', '-o', str(tmp_path), '-i', 'keck_nires', 'reduce', 'ql'])
+        monkeypatch.setattr(sys, "argv", ['pypeit_test', '--engine', 'old', '-o', str(tmp_path), '-i', 'keck_nires', 'reduce', 'ql'])
 
         assert test_main.main() == 0

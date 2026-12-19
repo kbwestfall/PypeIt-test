@@ -771,9 +771,10 @@ def parser(options=None):
     parser.add_argument('-w', '--show_warnings', default=False, action='store_true',
                         help='Show warnings when running unit tests and vet tests.')
     parser.add_argument(
-        '--engine', type=str, default='old', choices=['old', 'new'],
+        '--engine', type=str, default='new', choices=['old', 'new'],
         help='The engine that runs the tests.  The new one runs each dataset as an '
-             'independent job, and accepts the options below.'
+             'independent job, and accepts the options below.  The old one is kept for '
+             'comparisons until the cut-over.'
     )
     parser.add_argument(
         '--steps', type=str, default=None,
@@ -867,7 +868,8 @@ def check_engine_options(pargs):
             errors.append('--disk-budget must be positive')
         dropped = {'--prep_only': pargs.prep_only, '--debug': pargs.debug}
         errors += [
-            f'{name} is not supported by the new engine (use --steps or -i instead)'
+            f'{name} is not supported by the new engine (use --steps or -i instead, or '
+            '--engine old)'
             for name, given in dropped.items() if given
         ]
     return errors
@@ -1161,7 +1163,7 @@ def main():
 
     # The unit tests are in the dataset directories, and run only under the new engine
     if flg_unit is True and not pargs.prep_only:
-        print('The unit tests run only under the new engine (--engine new); skipping them.')
+        print('The unit tests run only under the new engine, the default; skipping them.')
 
 
     if flg_reduce or flg_after or flg_ql:
@@ -1258,7 +1260,7 @@ def main():
 
     # The vet tests are in the dataset directories, and run only under the new engine
     if flg_vet is True:
-        print('The vet tests run only under the new engine (--engine new); skipping them.')
+        print('The vet tests run only under the new engine, the default; skipping them.')
 
 
     # ---------------------------------------------------------------------------

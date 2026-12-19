@@ -165,11 +165,11 @@ All of the supported test test types are shown in the table below.
 Test Type     Description
 ============= ==============================================================================================================
 pypeit_tests  Runs the pytest tests installed with PypeIt in pypeit/tests. These tests are self contained and can run in CI. With ``-i`` or ``-s``, ``all`` leaves them out; they then run only if named.
-unit          Runs each dataset's ``unit/`` tests, which need only raw data (new engine only).
+unit          Runs each dataset's ``unit/`` tests, which need only raw data (not with ``--engine old``).
 reduce        Runs the reduction tests that call run_pypeit directly.
 afterburn     Runs the PypeIt tests that directly call PypeIt post-reduction tools (e.g. flux calibration, coadding, etc). ``after`` is accepted as an alias.
 ql            Runs the Quick Look tests.
-vet           Runs each dataset's ``vet/`` tests, which check the products of earlier steps (new engine only). A test whose steps did not succeed is skipped, and a dataset that has never run in the output directory is reported as not run, so ``vet`` alone checks the products of an earlier run.
+vet           Runs each dataset's ``vet/`` tests, which check the products of earlier steps (not with ``--engine old``). A test whose steps did not succeed is skipped, and a dataset that has never run in the output directory is reported as not run, so ``vet`` alone checks the products of an earlier run.
 all           Runs all of the above, in the order listed above; later test types depend on the results of earlier ones.
 list          This does not run any tests, instead it lists all of the supported instruments and setups. (See below).
 validate      This does not run any tests, instead it checks every ``tests/datasets/<instrument>/<setup>/dataset.toml`` and parses the input files it names. It needs no raw data, and exits with status 1 if it finds any problem. Warnings PypeIt logs while reading the files are counted; ``-v`` lists them.
@@ -283,13 +283,15 @@ Run ``pypeit_test list`` to see a list of all supported instruments and setups.
 The new engine
 --------------
 
-``pypeit_test`` has two engines.  The old one is the default until the new one has
-been shown to reproduce its results; ``--engine new`` selects the new one.  Both run
-the same steps, from the same input files, into the same output directories.
+``pypeit_test`` has two engines.  The new one, described here, is the default.  The old
+one, selected with ``--engine old``, is kept for comparisons until the cut-over to this
+repository, when it is removed.  Both run the same steps, from the same input files,
+into the same output directories, but the old engine doesn't run the datasets'
+``unit/`` and ``vet/`` tests or accept the options marked "New engine only".
 
 .. code-block:: console
 
-    $ pypeit_test reduce afterburn ql --engine new -t 4 -i shane_kast_blue
+    $ pypeit_test reduce afterburn ql -t 4 -i shane_kast_blue
 
 **How it runs.**  Each dataset (one instrument setup, configured by its
 ``tests/datasets/<instrument>/<setup>/dataset.toml``) is an independent job, and ``-t``
@@ -357,7 +359,7 @@ Reports mark a dataset outside the development tests "(not in development tests)
 
   .. code-block:: console
 
-      $ pypeit_test afterburn vet --engine new --steps flux --reuse -s shane_kast_blue/600_4310_d55
+      $ pypeit_test afterburn vet --steps flux --reuse -s shane_kast_blue/600_4310_d55
 
 - ``--no-deps`` runs exactly the named kinds, on whatever products exist.
 
@@ -431,7 +433,7 @@ with a local directory standing in for S3:
 
 .. code-block:: console
 
-    $ pypeit_test reduce vet --engine new -s shane_kast_blue/600_4310_d55 --cloud --upload /tmp/upload -o /tmp/redux
+    $ pypeit_test reduce vet -s shane_kast_blue/600_4310_d55 --cloud --upload /tmp/upload -o /tmp/redux
 
 Because ``--cleanup`` deletes each dataset's output directory once it is finished, give
 a scratch output directory with ``-o``, as here, rather than one holding reductions you
@@ -460,7 +462,7 @@ was uploaded in full.
 
 .. code-block:: console
 
-    $ pypeit_test reduce vet --engine new -s shane_kast_blue/600_4310_d55 --cloud --upload /tmp/upload -o /tmp/redux --resume
+    $ pypeit_test reduce vet -s shane_kast_blue/600_4310_d55 --cloud --upload /tmp/upload -o /tmp/redux --resume
     $ pypeit_test report --from /tmp/upload -r /tmp/report.txt
 
 With ``--cleanup``, a run also deletes the raw files that an earlier, interrupted run
@@ -495,7 +497,8 @@ logs a warning.
 
 **Options.**  The new engine accepts the same options as the old one, except
 ``-p/--prep_only`` (use ``plan`` to see what would run, or ``--steps pypeit_setup`` to
-run only ``pypeit_setup``) and ``--debug`` (use ``-i shane_kast_blue``).  ``-q`` shows
+run only ``pypeit_setup``) and ``--debug`` (use ``-i shane_kast_blue``); both still
+work with ``--engine old``.  ``-q`` shows
 only warnings and errors.
 
 Test Reports
@@ -968,7 +971,8 @@ Additional Options
                             (default: False)
       --engine {old,new}    The engine that runs the tests. The new one runs each
                             dataset as an independent job, and accepts the options
-                            below. (default: old)
+                            below. The old one is kept for comparisons until the
+                            cut-over. (default: new)
       --steps STEPS         New engine only: run only these step kinds (comma-
                             separated, e.g. sensfunc,flux), plus the steps they
                             require. (default: None)

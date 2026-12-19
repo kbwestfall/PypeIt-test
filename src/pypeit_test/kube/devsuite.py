@@ -301,7 +301,7 @@ def job_script(args, threads, prefix, budget):
         install = ['pip install -e ".[dev]" || exit 1']
     test_args = shlex.split(' '.join(args.test_args))
     run = [
-        'pypeit_test', *test_args, '-t', str(threads), '--engine', 'new', '--cloud',
+        'pypeit_test', *test_args, '-t', str(threads), '--cloud',
         '--resume', '--upload', prefix, '--mirror', args.mirror, '--disk-budget', str(budget),
         '-o', '/tmp/REDUX_OUT', '--csv', '/tmp/REDUX_OUT/performance.csv'
     ]

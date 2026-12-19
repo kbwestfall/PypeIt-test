@@ -101,7 +101,7 @@ listing must match the current output of `pypeit_test -h`.
     `dataset.toml` step table, with its requirements, inputs, commands and expected
     outputs.  A new step kind needs a class here and a schema class in `config.py`
     (and, until the cut-over, a `PypeItTest` subclass and registry entries).
-  - `engine.py` — the new engine (`pypeit_test --engine new`): dataset selection, plan
+  - `engine.py` — the new engine, the default: dataset selection, plan
     expansion, the per-dataset jobs and their `test_state.json`, the pytest stages
     (read from JUnit XML), and reporting; also `pypeit_test plan` and
     `pypeit_test report --from`.
@@ -133,8 +133,9 @@ listing must match the current output of `pypeit_test -h`.
     a harness test module, `tests/test_helpers_<topic>.py`, that shows its checks pass
     *and* fail.
   - `runner.py` — the `pypeit_test` command: argument parsing, and the old engine's
-    orchestration, threading and reporting.  The two engines run side by side until
-    the new one is the default (the plan's Phase 9).
+    orchestration, threading and reporting.  The new engine is the default (the plan's
+    Phase 9); the old one, `--engine old`, is kept for comparisons until the cut-over
+    (Phase 10).
   - `paths.py` — the one place the test-suite paths are defined.
   - `kube/` — `pypeit_test kube`, which writes the Kubernetes jobs for the Nautilus
     cluster: `devsuite.py` (`kube devsuite`, the job that runs `pypeit_test` with the
