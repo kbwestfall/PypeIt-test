@@ -153,7 +153,7 @@ installation. To run a subset of tests you can specify one or more test type. Fo
 
 .. code-block:: console
 
-    # Run the non-pytest tests, similar to develop in prior versions
+    # Run the reductions, the post-reduction scripts and the quick-look tests
     $ pypeit_test reduce afterburn ql
 
     # Run reduce tests followed by the vet pytest tests
@@ -173,14 +173,15 @@ vet           Runs each dataset's ``vet/`` tests, which check the products of ea
 all           Runs all of the above, in the order listed above; later test types depend on the results of earlier ones.
 list          This does not run any tests, instead it lists all of the supported instruments and setups. (See below).
 validate      This does not run any tests, instead it checks every ``tests/datasets/<instrument>/<setup>/dataset.toml`` and parses the input files it names. It needs no raw data, and exits with status 1 if it finds any problem. Warnings PypeIt logs while reading the files are counted; ``-v`` lists them.
-plan          This does not run any tests, instead it shows what the new engine would run for the test types and selection that follow it, and the raw directories needed; ``--json`` prints it as JSON. (See `The new engine`_.)
-timings       This does not run any tests, instead it compares the timings a run measured with the authoritative ``timings.json``. It takes its own options; see ``pypeit_test timings -h``. (See `The new engine`_.)
+plan          This does not run any tests, instead it shows what ``pypeit_test`` would run for the test types and selection that follow it, and the raw directories needed; ``--json`` prints it as JSON. (See `How the tests run`_.)
+timings       This does not run any tests, instead it compares the timings a run measured with the authoritative ``timings.json``. It takes its own options; see ``pypeit_test timings -h``. (See `How the tests run`_.)
 ============= ==============================================================================================================
 
 ``pypeit_test`` exits with status 0 only if every requested test passed.
-Otherwise the exit status is the number of failed PypeIt tests plus the number
-of failed pytest runs (``pypeit_tests``, ``unit``, ``vet``), capped at 255.  A
-pytest run that collects no tests counts as failed.
+Otherwise the exit status is the number of failed steps, plus failed pytest tests,
+plus datasets that couldn't run, capped at 255.  A pytest run that collects no tests
+counts as failed.  (With ``--engine old``, it is the number of failed PypeIt tests plus
+the number of failed pytest runs.)
 
 Running Unit and Vet tests separately
 -------------------------------------
@@ -208,14 +209,14 @@ test of the former ``tests/unit`` and ``tests/vet`` went is listed in
     # Run the unit tests of one dataset
     $ pytest tests/datasets/shane_kast_blue/600_4310_d55/unit
 
-    # Run the vet tests of one dataset, on the products of a run of the new engine
+    # Run the vet tests of one dataset, on the products of an earlier run
     $ pytest tests/datasets/shane_kast_blue/600_4310_d55/vet --redux_out REDUX_OUT
 
-    # Run the vet tests of every dataset, on the products of a run of the new engine
+    # Run the vet tests of every dataset, on the products of an earlier run
     $ pytest tests/datasets/*/*/vet --redux_out REDUX_OUT
 
 A dataset's vet test is skipped, with the reason, if a step whose products it checks did
-not succeed according to the dataset's ``test_state.json`` (written by the new engine),
+not succeed according to the dataset's ``test_state.json`` (written by ``pypeit_test``),
 so a failure is reported once, at the step.  A vet file names those steps with a
 marker, e.g. ``pytestmark = pytest.mark.requires_steps('sensfunc', 'flux')``; a file
 without one checks the reduction (``reduce``).  ``--steps flux`` selects only the vet
@@ -224,7 +225,7 @@ tests that depend on the named step kinds.
 A few vet tests also read the products of other datasets, e.g. to flux and coadd the
 VIS and NIR arms of X-Shooter together.  Their dataset lists those datasets in
 ``depends_on`` in its ``dataset.toml``, and each such test names the ones it reads with
-``@pytest.mark.requires_datasets(...)``.  The new engine runs the dataset's vet tests
+``@pytest.mark.requires_datasets(...)``.  ``pypeit_test`` runs the dataset's vet tests
 after those datasets finish.  Such a test runs only if every dataset it reads is part of
 the same ``pypeit_test`` run and succeeded in it; otherwise it is skipped, and the
 report and the log give the reason.  So ``-s vlt_xshooter/VIS_2x1`` alone skips the
@@ -260,28 +261,43 @@ with:
 These tests do not run PypeIt and need no raw data.  They are also run by the
 repository's continuous integration.
 
-Selecting test setups and instruments to test
----------------------------------------------
+Selecting datasets
+------------------
 
-The ``-i`` and ``-s`` options to ``pypeit_test`` can be used to select multiple
-instruments and setups to test. Setups can be specified in conjunction with
-an instrument or by using a ``/`` between instrument and setup name. For example:
+Each dataset is one instrument setup.  The ``-i`` (instruments) and ``-s`` (setups)
+options select which datasets to test, and their rules are strict:
+
+- With neither, every dataset in the development tests is selected (see **Which
+  datasets exist** under `How the tests run`_).
+- ``-i`` selects the datasets of each instrument that are in the development tests.
+  An unknown instrument is an error, as is one with no such dataset.
+- ``-s setup`` (no instrument) selects the datasets of that name in the development
+  tests, across all instruments, or among the ``-i`` instruments if given.  A name that
+  matches nothing is an error, as is an ``-i`` instrument that has none of the named
+  setups.
+- ``-s instrument/setup`` selects that dataset, whether or not it is in the development
+  tests; this is the only way to run one that isn't.  An unknown dataset is an error.
+
+For example:
 
 .. code-block:: console
 
-    # Run all of pytest tests and all of the shane_kast_blue and shane_kast_red tests
+    # Run every test of the shane_kast_blue and shane_kast_red datasets (with -i or -s,
+    # all leaves out PypeIt's own tests)
     $ pypeit_test all -i shane_kast_blue shane_kast_red
 
-    # Run one reduce test from shane_kast_blue and shane_kast_red respectively
+    # Reduce one dataset of each instrument
     $ pypeit_test reduce -i shane_kast_blue shane_kast_red -s 600_4310_d55 600_7500_d57
 
-    # Run the same tests as above, using the / syntax
+    # The same, naming the datasets directly
     $ pypeit_test reduce -s shane_kast_blue/600_4310_d55 shane_kast_red/600_7500_d57
 
-Run ``pypeit_test list`` to see a list of all supported instruments and setups.
+Run ``pypeit_test list`` to see every instrument and setup, and ``pypeit_test plan``
+(below) to see what a selection would run.  Reports mark a dataset outside the
+development tests "(not in development tests)".
 
-The new engine
---------------
+How the tests run
+-----------------
 
 ``pypeit_test`` has two engines.  The new one, described here, is the default.  The old
 one, selected with ``--engine old``, is kept for comparisons until the cut-over to this
@@ -298,8 +314,9 @@ into the same output directories, but the old engine doesn't run the datasets'
 jobs run at once, the slowest first.  A job runs the dataset's own ``unit/`` tests (if
 it has any), its steps in dependency order, and its own ``vet/`` tests.  PypeIt's own
 tests (``pypeit_tests``) run once, before the jobs, unless ``-i`` or ``-s`` is given
-(see the test types above).  With only ``vet`` requested, a job runs no steps, and the vet tests check the products already in
-the output directory; a dataset that has never run there is reported as not run.
+(see the test types above).  With only ``vet`` requested, a job runs no steps, and the
+vet tests check the products already in the output directory; a dataset that has never
+run there is reported as not run.
 
 - A step that fails skips only the steps that need its products; the dataset's other
   steps still run.  (The old engine skips everything after the first failure.)
@@ -307,8 +324,6 @@ the output directory; a dataset that has never run there is reported as not run.
   (e.g. ``run_pypeit`` without a ``spec2d`` file).
 - A dataset whose raw data or input files are missing is not run, and counts as one
   failure; the other datasets still run.
-- The exit status is the number of failed steps, plus failed pytest tests, plus
-  datasets that couldn't run, capped at 255.
 
 **Where things go.**  For each dataset, in ``<outputdir>/<instrument>/<setup>/``:
 
@@ -331,20 +346,6 @@ others are kept as examples, with their input files, for users to check out: the
 validated like the rest, but run only when named explicitly, and are left out of the
 timings.  The raw data of every dataset, in the development tests or not, must be
 hosted with the rest of ``RAW_DATA``.
-
-**Selecting datasets.**  The rules of ``-i`` and ``-s`` are strict:
-
-- With neither, every dataset in the development tests is selected.
-- ``-i`` selects the datasets of each instrument that are in the development tests.
-  An unknown instrument is an error, as is one with no such dataset.
-- ``-s setup`` (no instrument) selects the datasets of that name in the development
-  tests, across all instruments, or among the ``-i`` instruments if given.  A name that
-  matches nothing is an error, as is an ``-i`` instrument that has none of the named
-  setups.
-- ``-s instrument/setup`` selects that dataset, whether or not it is in the development
-  tests; this is the only way to run one that isn't.  An unknown dataset is an error.
-
-Reports mark a dataset outside the development tests "(not in development tests)".
 
 **Selecting steps.**
 
@@ -372,7 +373,7 @@ Reports mark a dataset outside the development tests "(not in development tests)
 
 **Timings.**  ``timings.json``, at the top level of the repository, records the run
 time and disk use of each dataset in the development tests, as measured on Nautilus;
-the new engine uses the run times to start the slowest datasets first.  Every run writes
+``pypeit_test`` uses the run times to start the slowest datasets first.  Every run writes
 an updated copy, ``<outputdir>/timings.json``, with the values it measured for each
 dataset whose steps all ran and passed, and its report says whether the updated copy
 would change the run order enough to matter:
@@ -510,77 +511,55 @@ A test report can be generated using the ``-r`` option, for example:
 
     pypeit_test all -r test_report.txt
 
-The contents of the report contain complete pytest output and additional information about the test setups run. Below is an example of some of the output:
+The report lists the datasets, then each dataset's directories, disk use, pytest results
+(with every failed or skipped test and its reason), and steps (with each step's run
+time, memory, log and command, and the end of the log of a step that failed), and ends
+with a summary.  For example (abbreviated):
 
 .. code-block:: console
 
-    PypeIt Unit Tests Results:
-    -------------------------
-    ============================= test session starts ==============================
-    platform linux -- Python 3.8.5, pytest-6.2.4, py-1.10.0, pluggy-0.13.1 -- /root/miniconda3/bin/python
-    cachedir: .pytest_cache
-    hypothesis profile 'default' -> database=DirectoryBasedExampleDatabase('/tmp/REDUX_OUT/.hypothesis/examples')
-    rootdir: /PypeIt, configfile: setup.cfg
-    plugins: hypothesis-6.14.2, arraydiff-0.3, astropy-header-0.1.2, cov-2.12.1, doctestplus-0.10.0, filter-subpackage-0.1.1, openfiles-0.5.0, remotedata-0.3.2
-    collecting ... collected 193 items
+    Datasets:
+        keck_deimos/600ZD_tilted
+        mmt_binospec/Longslit_G1000
+        ...
 
-    ../../PypeIt/pypeit/tests/test_alignments.py::test_alignments PASSED     [  0%]
-    ../../PypeIt/pypeit/tests/test_arc.py::test_detect_lines PASSED          [  1%]
-    ../../PypeIt/pypeit/tests/test_archive.py::test_archive_meta PASSED      [  1%]
-    ../../PypeIt/pypeit/tests/test_archive.py::test_archive_dir PASSED       [  2%]
+    Ran the datasets in 8 parallel jobs
 
+    ------------------------------------------------------------
+    Dataset: mmt_binospec/Longslit_G1000
+    ------------------------------------------------------------
+          Raw data: /tmp/PypeIt-test/RAW_DATA/mmt_binospec/Longslit_G1000
+            Output: /tmp/REDUX_OUT/mmt_binospec/Longslit_G1000
+        Space used: 11907644 KiB
+      pytest mmt_binospec/Longslit_G1000 vet: 5 passed, 0 failed, 0 skipped
+      PASSED  pypeit in 0:25:26
+              Memory: 10082.7 MiB
+              Log: /tmp/REDUX_OUT/mmt_binospec/Longslit_G1000/logs/reduce.log
+              Command: run_pypeit /tmp/REDUX_OUT/mmt_binospec/Longslit_G1000/mmt_binospec_longslit_g1000.pypeit -o
+      PASSED  pypeit (--ncpu 2) in 0:15:17
+              ...
+
+    Summary
+    ------------------------------------------------------------
+    pytest PypeIt tests PASSED: 1154 passed, 0 failed, 0 skipped
+    Steps: 19 planned, 19 passed, 0 failed, 0 skipped, 0 reused
+    Total disk usage: 40.179 GiB
+    PypeIt-test: commit <hash>
+    Software environments: 1 (PypeIt <version>, Python <version>, ...)
+
+    Timings: measured 7 dataset(s); updated copy in /tmp/REDUX_OUT/timings.json
     ...
 
-    Reduced data for the following setups:
-        shane_kast_blue/452_3306_d57
-        shane_kast_blue/600_4310_d55
-        shane_kast_blue/830_3460_d46
+    Started:  2026-12-12T00:28:19.354364
+    Finished: 2026-12-12T02:43:01.433370
+    Total time: 2:14:42
+    Failures: 0
 
-    Ran tests in 4 parallel processes
-
-    -------------------------
-    Test Setup: shane_kast_blue/830_3460_d46
-
-    -------------------------
-    Directories:
-            Raw data: /tmp/PypeIt-test/RAW_DATA/shane_kast_blue/830_3460_d46
-        PypeIt output: /tmp/REDUX_OUT/shane_kast_blue/830_3460_d46
-    Files:
-        .pypeit file: None
-    Std .pypeit file: None
-    Tests:
-    ----
-    shane_kast_blue/830_3460_d46 pypeit  Result: --- PASSED
-
-    Logfile:    /tmp/REDUX_OUT/shane_kast_blue/830_3460_d46/shane_kast_blue_830_3460_d46.test.log
-    Process Id: 1188
-    Start time: Thu Jan  5 07:20:05 2023
-    End time:   Thu Jan  5 07:21:18 2023
-    Duration:   0:01:13.575440
-    Mem Usage:  1100517376
-    Command:    run_pypeit /tmp/REDUX_OUT/shane_kast_blue/830_3460_d46/shane_kast_blue_830_3460_d46.pypeit -o
-
-    Error Messages:
-
-    End of Log:
-    [INFO]    :: run_pypeit.py 111 main() - Generating QA HTML
-    Wrote: /tmp/REDUX_OUT/shane_kast_blue/830_3460_d46/QA/MF_A.html
-    Wrote: /tmp/REDUX_OUT/shane_kast_blue/830_3460_d46/QA/MF_A.html
-
-    ...
-
-    Test Summary
-    --------------------------------------------------------
-    --- PYTEST PYPEIT UNIT TESTS PASSED  205 passed, 137 warnings in 212.65s (0:03:32) ---
-    --- PYTEST UNIT TESTS PASSED  118 passed, 260 warnings in 956.59s (0:15:56) ---
-    --- PYTEST VET TESTS PASSED  29 passed, 160 warnings in 813.29s (0:13:33) ---
-    --- PYPEIT DEVELOPMENT SUITE PASSED 155/155 TESTS  ---
-    Coverage results:
-    TOTAL                                              41653  12057    71%
-
-    Testing Started at 2023-01-04T21:35:25.696424
-    Testing Completed at 2023-01-05T07:35:30.909205
-    Total Time: 10:00:05.212781
+The run always prints the summary at the end (the full report with ``-v``).  Without
+``-r``, a run with ``-q`` or ``--upload`` writes the report to
+``<outputdir>/pypeit_test_results.txt``.  ``pypeit_test report --from`` rebuilds
+it from a run's records (see **Resuming a run, and its report** under `How the tests
+run`_).
 
 Code coverage
 -------------
@@ -611,37 +590,37 @@ For example:
 Performance Statistics
 ----------------------
 
-The test suite collects performance information about how fast each test
-runs and how much memory it uses. This can be output to a CSV file using
-the ``-c`` or ``--csv`` option.
+``pypeit_test`` records how long each step runs and how much memory it uses.  The
+``-c`` or ``--csv`` option writes them to a CSV file:
 
 .. code-block:: console
 
     $ pypeit_test all --csv performance.csv
 
-The output contains the duration of each test and its memory usage. For example (spaces added for clarity):
+The file has one row per step that ran, then a second table with the disk use of each
+dataset.  For example (spaces added for clarity):
 
 .. code-block:: console
 
-    Setup,                       Test Type,        Start Time,                 End Time,                   Duration(s), Memory Usage (bytes), Duration (D:H:M:S), Memory Usage (MiB)
-    gemini_gmos/GS_HAM_R400_860, pypeit,           2023-01-06 13:18:44.050069, 2023-01-06 14:42:15.791558, 5011.741489, 5697548288,           1:23:31.741489,     5433.60546875
-    gemini_gmos/GS_HAM_R400_860, pypeit standards, 2023-01-06 14:42:15.791808, 2023-01-06 14:45:43.122017, 207.330209,  2606161920,           0:03:27.330209,     2485.4296875
-    gemini_gmos/GS_HAM_R400_860, pypeit_sensfunc,  2023-01-06 14:45:43.124685, 2023-01-06 14:47:07.308025, 84.18334,    272601088,            0:01:24.183340,     259.97265625
-    gemini_gmos/GS_HAM_R400_860, pypeit_flux_setup,2023-01-06 14:47:07.308275, 2023-01-06 14:47:08.978942, 1.670667,    249856,               0:00:01.670667,     0.23828125
-    gemini_gmos/GS_HAM_R400_860, pypeit_flux,      2023-01-06 14:47:08.979198, 2023-01-06 14:47:12.503334, 3.524136,    210182144,            0:00:03.524136,     200.4453125
+    Setup,                       Test Type,         Start Time,                 End Time,                   Duration(s), Memory Usage (bytes), Duration (D:H:M:S), Memory Usage (MiB)
+    mmt_binospec/Longslit_G1000, pypeit,            2026-12-12 00:28:21.104311, 2026-12-12 00:53:47.304311, 1526.2,      10572477235,          0:25:26.200000,     10082.7
+    mmt_binospec/Longslit_G1000, pypeit (--ncpu 2), 2026-12-12 00:53:47.411202, 2026-12-12 01:09:04.611202, 917.2,       7079146291,           0:15:17.200000,     6751.2
+
+    Setup,                       Space Usage (KiB), Space Usage (GiB)
+    mmt_binospec/Longslit_G1000, 11907644,          11.356014251708984
 
 Parallel Testing
 ----------------
 
-The test suite currently takes over 12 hours to run. This can be
-sped up by running parallel tests:
+A full run is long: on Nautilus, the steps of every dataset add up to 75–130 hours.
+``-t`` runs that many datasets at once, each as its own job:
 
 .. code-block:: console
 
-    pypeit_test -t 2 all
+    pypeit_test all -t 8
 
-The number of threads that can be run depends on the amount of memory
-available. Based on testing, the memory requirements of the test suite are:
+The number of jobs that fit depends on the memory available.  These are the memory
+requirements measured with the old engine (2023), which ran the same steps:
 
 +------------+--------------+
 | Number of  | Memory Usage |
@@ -662,19 +641,16 @@ available. Based on testing, the memory requirements of the test suite are:
 |       16   | 148 GiB      |
 +------------+--------------+
 
-For systems with more virtual CPUs than physical CPU
-cores (i.e. Hyperthreading) the number of threads should not exceed the
-number of physical cores, or else there could be a performance hit as
-threads compete for resources.
+For systems with more virtual CPUs than physical CPU cores (i.e. Hyperthreading) the
+number of jobs should not exceed the number of physical cores, or else there could be a
+performance hit as jobs compete for resources.
 
-To keep all cpus active as long as possible ``pypeit_test`` runs the
-slowest tests first. To do this it needs the ``test_priority_list`` file
-which contains a list of all the test setups ordered from slowest to
-fastest. This file is re-written every time a run of the full test suite
-passes (i.e., ``pypeit_test all`` without the ``-i``, ``-s``, or ``--debug``
-options), and should be kept up to date by periodically pushing it to git.
-
-The pytest portion of the test suite currently cannot be run in parallel.
+To keep all jobs busy as long as possible, the slowest datasets start first, in the
+order of their run times in ``timings.json`` (see **Timings** under `How the tests
+run`_).  Each dataset's unit and vet tests run inside its own job, in parallel with the
+other datasets; PypeIt's own tests (``pypeit_tests``) run once, before the jobs.  (The
+old engine orders the datasets by ``test_priority_list``, and runs the pytest tests
+after all the datasets, one run at a time.)
 
 Headless Testing
 ----------------
@@ -699,8 +675,8 @@ Running in Nautilus
 The test suite can be run in the `Nautilus cluster
 <https://docs.nationalresearchplatform.org/>`__.  ``pypeit_test kube devsuite`` writes
 the YAML of a Kubernetes job, which you submit with ``kubectl``.  The job installs
-PypeIt and PypeIt-test from git and runs the new engine with the cloud stages (see
-**Cloud stages** under `The new engine`_): each dataset's raw data is fetched from the
+PypeIt and PypeIt-test from git and runs ``pypeit_test`` with the cloud stages (see
+**Cloud stages** under `How the tests run`_): each dataset's raw data is fetched from the
 S3 mirror (see `The S3 mirror of RAW_DATA`_) just before it runs, its logs and results
 are uploaded as soon as it finishes, and its raw data and products are deleted once
 nothing else needs them.  So the pod needs disk only for the datasets in progress, and
@@ -726,7 +702,9 @@ The main options are:
 - ``-p/--pypeit_branch`` and ``--pypeit_fork``: the PypeIt branch and repository to test
   (``develop`` of ``pypeit/PypeIt`` by default).
 - ``-d/--dev_branch`` and ``--dev_fork``: the PypeIt-test branch and repository to clone
-  (``develop`` of ``pypeit/PypeIt-test`` by default).
+  (``develop`` of ``pypeit/PypeIt-test`` by default).  Until ``pypeit/PypeIt-test`` is
+  published, give ``--dev_fork`` with the URL of the pre-release repository, or the job
+  fails when it clones.
 - ``-w/--from_wheel``: build a PypeIt wheel and install from it, as a user installing
   from PyPI would, instead of installing PypeIt from git in editable mode.
 - ``--ncpu``, ``--ram`` and ``--storage``: the CPUs, memory (Gi) and disk (Gi) to
@@ -828,6 +806,9 @@ S3 credentials.  ``pypeit_test kube mirror`` writes the job's YAML file:
     $ kubectl -n pypeit create -f mirror_raw_data.yaml
     $ kubectl -n pypeit logs -f job/pypeit-mirror-raw-data
 
+As for ``pypeit_test kube devsuite``, give ``--dev_fork`` with the URL of the
+pre-release repository until ``pypeit/PypeIt-test`` is published.
+
 The job's output is also uploaded to
 ``s3://pypeit/Logs/pypeit-mirror-raw-data-<UTC time>.log``.  Kubernetes deletes
 the finished job after a day (``--ttl``), freeing its name for the next update;
@@ -850,52 +831,6 @@ remote (and ``--config`` with an ``rclone`` configuration that defines it and an
 remote like the one in ``src/pypeit_test/kube/rclone.conf``).  That moves every changed
 file through your machine, so it suits small updates.
 
-Nautilus administration
------------------------
-
-The jobs use two Kubernetes secrets in the ``pypeit`` namespace: ``prp-s3-credentials``
-(the S3 credentials, mounted as ``~/.aws/credentials``) and, for the mirror job only,
-``devsuite-rawdata`` (the Google Drive service account).  These steps are needed only
-to replace them or change who can write to the bucket.
-
-**The Google Drive service account.**  The mirror job reads the Google Drive through a
-service account, which the ``[gdrive]`` remote in ``src/pypeit_test/kube/rclone.conf``
-uses.  To create a new one:
-
-1. In the `Google Cloud console <https://console.cloud.google.com/>`__, select or create
-   the project (the current one is "PypeIt Devsuite", under ucolick.org).
-2. Under **IAM and Admin**, **Service Accounts**, create a service account; it needs no
-   roles.
-3. Under the account's **Keys**, add a new JSON key, which downloads a key file.  It
-   can't be downloaded again; if it is lost, create a new key.
-4. Store the key as the ``credentials`` of the ``devsuite-rawdata`` secret:
-
-   .. code-block:: console
-
-       $ kubectl -n pypeit create secret generic devsuite-rawdata --from-file=credentials=<key file>
-
-5. Share the Google Drive's ``RAW_DATA`` folder with the service account's e-mail
-   address (like ``devsuite@pypeit-devsuite.iam.gserviceaccount.com``).
-
-**Access to the bucket.**  The mirror's files are made publicly readable one by one as
-they are uploaded (``acl = public-read`` in the ``[s3]`` remote), so the bucket needs
-no public policy.  To see the bucket's grants and give another Nautilus user write
-access, keeping the existing grantees (the Nautilus user id may differ from the Matrix
-name):
-
-.. code-block:: console
-
-    $ aws --endpoint-url https://s3-west.nrp-nautilus.io s3api get-bucket-acl --bucket pypeit
-    $ aws --endpoint-url https://s3-west.nrp-nautilus.io s3api put-bucket-acl --bucket pypeit --grant-full-control id=<existing>,...,id=<new>
-
-To make a single file publicly readable:
-
-.. code-block:: console
-
-    $ aws --endpoint-url https://s3-west.nrp-nautilus.io s3api put-object-acl --bucket pypeit --key <key> --acl public-read
-
-It can then be read at ``https://s3-west.nrp-nautilus.io/pypeit/<key>``.
-
 Additional Options
 ------------------
 
@@ -913,11 +848,11 @@ Additional Options
 
     Run pypeit tests on a set of instruments. Typical call for testing pypeit when
     developing new code is `pypeit_test all`. Execution requires you to have a
-    PYPEIT_TST environmental variable, pointing to the top-level directory of the
+    PYPEIT_TST environment variable, pointing to the top-level directory of the
     PypeIt-test repository. Raw data for testing is expected to be at
     ${PYPEIT_TST}/RAW_DATA. To run all tests for the supported instruments, use
     'all'. To only run the basic reductions, use 'reduce'. To only run the tests
-    that use the results of the reductions, use 'afterburn''. Use 'list' to view
+    that use the results of the reductions, use 'afterburn'. Use 'list' to view
     all supported setups.
 
     positional arguments:
@@ -946,22 +881,23 @@ Additional Options
       -s, --setups SETUPS [SETUPS ...]
                             One or more setups to run tests for. Use "pypeit_test
                             list" to see all supported setups. (default: None)
-      --debug               Debug using only blue setups (default: False)
-      -p, --prep_only       Only prepare to execute run_pypeit, but do not
-                            actually run it. (default: False)
+      --debug               Old engine only: debug using only blue setups.
+                            (default: False)
+      -p, --prep_only       Old engine only: prepare to execute run_pypeit, but do
+                            not run it. (default: False)
       -m, --do_not_reuse_calibs
                             run pypeit without using any existing processed
                             calibration frames (default: False)
       -t, --threads THREADS
                             Run THREADS number of parallel tests. (default: 1)
-      -q, --quiet           Supress all output to stdout. If -r is not a given, a
+      -q, --quiet           Suppress all output to stdout. If -r is not given, a
                             report file will be written to
                             <outputdir>/pypeit_test_results.txt (default: False)
       -v, --verbose         Output additional detailed information while running
                             the tests and output a detailed report at the end of
                             testing. This has no effect if -q is given (default:
                             False)
-      --coverage COVERAGE   Collect code coverage information. and write it to the
+      --coverage COVERAGE   Collect code coverage information, and write it to the
                             given file. (default: None)
       -r, --report REPORT   Write a detailed test report to REPORT. (default:
                             None)

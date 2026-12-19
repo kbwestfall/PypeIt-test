@@ -717,7 +717,7 @@ def parser(options=None):
                                      description='Run pypeit tests on a set of instruments.  '
                                                  'Typical call for testing pypeit when developing '
                                                  'new code is `pypeit_test all`.  Execution '
-                                                 'requires you to have a PYPEIT_TST environmental '
+                                                 'requires you to have a PYPEIT_TST environment '
                                                  'variable, pointing to the top-level directory '
                                                  'of the PypeIt-test repository.  Raw data for '
                                                  'testing is expected to be at '
@@ -726,7 +726,7 @@ def parser(options=None):
                                                  'use \'all\'.  To only run the basic '
                                                  'reductions, use \'reduce\'.  To only run the '
                                                  'tests that use the results of the reductions, '
-                                                 'use \'afterburn\'\'. Use \'list\' to view all '
+                                                 'use \'afterburn\'. Use \'list\' to view all '
                                                  'supported setups.')
 
     parser.add_argument('tests', type=str, nargs='+', default=None,
@@ -749,21 +749,21 @@ def parser(options=None):
     parser.add_argument('-s', '--setups', type=str, nargs='+', 
                         help='One or more setups to run tests for. Use "pypeit_test list" to see all supported setups.')
     parser.add_argument('--debug', default=False, action='store_true',
-                        help='Debug using only blue setups')
+                        help='Old engine only: debug using only blue setups.')
     parser.add_argument('-p', '--prep_only', default=False, action='store_true',
-                        help='Only prepare to execute run_pypeit, but do not actually run it.')
+                        help='Old engine only: prepare to execute run_pypeit, but do not run it.')
     parser.add_argument('-m', '--do_not_reuse_calibs', default=False, action='store_true',
                         help='run pypeit without using any existing processed calibration frames')
     parser.add_argument('-t', '--threads', default=1, type=int,
                         help='Run THREADS number of parallel tests.')
     parser.add_argument('-q', '--quiet', default=False, action='store_true',
-                        help='Supress all output to stdout. If -r is not a given, a report file will be '
+                        help='Suppress all output to stdout. If -r is not given, a report file will be '
                              'written to <outputdir>/pypeit_test_results.txt')
     parser.add_argument('-v', '--verbose', default=False, action='store_true',
                         help='Output additional detailed information while running the tests and output a '
                              'detailed report at the end of testing. This has no effect if -q is given')
     parser.add_argument('--coverage', default=None, type=str, 
-                        help='Collect code coverage information. and write it to the given file.')
+                        help='Collect code coverage information, and write it to the given file.')
     parser.add_argument('-r', '--report', default=None, type=str,
                         help='Write a detailed test report to REPORT.')
     parser.add_argument('-c', '--csv', default=None, type=str,
